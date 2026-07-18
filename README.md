@@ -176,6 +176,26 @@ class InputValidationError(ValueError)
 
 Raised by all public functions on invalid input; see [Errors](#errors).
 
+## Performance
+
+Measured on Python 3.14 with `python benchmark.py` (CPython, Windows, single
+thread):
+
+| Operation | Speed |
+|---|---|
+| Cold import (rules load + regex compile) | ~27 ms, once |
+| Full person (3 names + rank + appointment), 1 case | ~135 µs (≈7,300/s) |
+| Single name field | ~22 µs (≈45,000/s) |
+| Military rank / appointment phrase | ~65–80 µs (≈13–15,000/s) |
+| `detect_gender` | ~2 µs (≈460,000/s) |
+| Ambiguous surname, first time (pure-Python RNN) | ~1.6 ms |
+| Ambiguous surname, repeated (memoized) | ~18 µs |
+| Real-corpus throughput (name triple, one case) | ≈6,000/s |
+
+The only slow path is the first classification of an ambiguous surname (the
+neural network runs in pure Python); results are memoized, so each unique
+surname pays it once per process.
+
 ## Fidelity
 
 Tested against the complete upstream corpora (2334 fixtures: every anthroponym

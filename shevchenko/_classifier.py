@@ -57,6 +57,7 @@ def _decode(probability):
     return NOUN if probability >= 0.5 else ADJECTIVE
 
 
+@lru_cache(maxsize=4096)
 def classify_family_name(family_name):
     """Return the word class ("noun" or "adjective") of a family name."""
     known = _load_known_classes().get(family_name.lower())

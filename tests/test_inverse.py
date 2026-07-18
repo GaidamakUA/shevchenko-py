@@ -121,6 +121,25 @@ def test_mixed_case_input():
     assert result["patronymic_name"] == "Іванович"
 
 
+def test_three_way_mixed_case_input():
+    # Ablative + nominative + genitive in one input: per-field fallback.
+    result = to_nominative(
+        family_name="Івановим", given_name="Іван", patronymic_name="Івановича"
+    )
+    assert result["family_name"] == "Іванов"
+    assert result["given_name"] == "Іван"
+    assert result["patronymic_name"] == "Іванович"
+
+
+def test_mixed_case_fixed_point_field_still_inverts():
+    # "Любомирівну" matches no forward rule (a fixed point), so its identity
+    # reading vacuously explains any case; the active inversion must win even
+    # though the fields are in different cases (dative + accusative).
+    result = to_nominative(given_name="Оксані", patronymic_name="Любомирівну")
+    assert result["given_name"] == "Оксана"
+    assert result["patronymic_name"] == "Любомирівна"
+
+
 def test_nominative_input_is_stable():
     result = to_nominative(
         given_name="Тарас", family_name="Шевченко", gender="masculine"

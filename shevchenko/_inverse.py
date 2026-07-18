@@ -227,10 +227,14 @@ def _rank_key(kind, gender, observed, explained, shared_case):
             if kind == "family_name"
             else (0, 0)
         )
+        # Active inversion ranks above shared-case agreement: words no rule
+        # matches are fixed points of the forward engine, so their identity
+        # reading "explains" every case vacuously — it must not beat a real
+        # inversion just because the input mixes grammatical cases.
         return (
             0 if kind == "given_name" and known.get(candidate) == gender else 1,
-            0 if shared_case in cases else 1,
             0 if candidate != observed else 1,  # active inversion over identity
+            0 if shared_case in cases else 1,
             *morphology,
             candidate,
         )

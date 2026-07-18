@@ -12,8 +12,13 @@ authors = [{ name = "Misha" }]
 requires-python = ">=3.9"
 keywords = ["ukrainian", "declension", "grammatical-cases", "names", "military"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
     "Natural Language :: Ukrainian",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Topic :: Text Processing :: Linguistic",
 ]
 

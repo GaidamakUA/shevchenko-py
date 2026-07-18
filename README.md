@@ -62,10 +62,13 @@ shevchenko.in_ablative(military_appointment='оператор БПЛА "Фурі
 
 ## Fidelity
 
-Tested against the complete upstream corpora (1178 fixtures: every anthroponym
-test case plus every rank and appointment in all 7 cases) and differentially
-verified against the live JS library on 3990 additional word/case combinations —
-zero mismatches. Two upstream military fixtures ("Токар", "Старший токар") are
+Tested against the complete upstream corpora (2334 fixtures: every anthroponym
+test case, every rank and appointment in all 7 cases, and the 1144-name gender
+detection dataset) and differentially verified against the live JS library on
+3990 additional word/case combinations — zero mismatches. All upstream
+functional unit tests (letter case, syllables, alphabet encoding, classifier
+input encoding and decode threshold) are ported; upstream's input-validation
+suite is not, since this port's API surface deliberately differs. Two upstream military fixtures ("Токар", "Старший токар") are
 skipped: their expected data is stale and contradicts the current upstream engine
 itself.
 

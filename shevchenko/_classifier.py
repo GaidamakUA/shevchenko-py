@@ -48,9 +48,13 @@ def _load_known_classes():
     return json.loads(data.read_text(encoding="utf-8"))
 
 
-def _encode(word):
-    letters = word[-_INPUT_SIZE:].lower().rjust(_INPUT_SIZE, "-")
+def _encode(word, size=_INPUT_SIZE):
+    letters = word[-size:].lower().rjust(size, "-")
     return [ALPHABET_ENCODING.get(letter, 0) for letter in letters]
+
+
+def _decode(probability):
+    return NOUN if probability >= 0.5 else ADJECTIVE
 
 
 def classify_family_name(family_name):
@@ -77,4 +81,4 @@ def classify_family_name(family_name):
         + model["dense_bias"][0]
     )
     probability = 1.0 / (1.0 + math.exp(-logit))
-    return NOUN if probability >= 0.5 else ADJECTIVE
+    return _decode(probability)

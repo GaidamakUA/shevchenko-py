@@ -23,6 +23,9 @@ import re
 from functools import lru_cache
 from itertools import product
 
+# NOTE: the memoized candidate functions return sets/dicts that callers must
+# treat as read-only (they only iterate or copy them).
+
 from ._data import read_text
 from ._inflector import _RULES, _compile, find_rule
 from ._language import CASES, FEMININE, MASCULINE, NOMINATIVE, copy_letter_case
@@ -123,6 +126,7 @@ def _rule_candidates(rule, case, word):
             yield candidate
 
 
+@lru_cache(maxsize=8192)
 def _part_candidates(part, gender, case):
     candidates = set()
     for rule in _RULES:
@@ -287,6 +291,7 @@ def _restore_case(observed, candidate):
     return copy_letter_case(observed, candidate)
 
 
+@lru_cache(maxsize=8192)
 def _military_word_candidates(word, case):
     """Verified nominative candidates for one military-phrase word (any gender)."""
     from ._military import _DELIMITERS_END, _DELIMITERS_START, _inflect_single_word

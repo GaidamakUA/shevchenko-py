@@ -255,6 +255,10 @@ thread):
 | Ambiguous surname, first time (pure-Python RNN) | ~0.9 ms |
 | Ambiguous surname, repeated (memoized) | ~10 µs |
 | Real-corpus throughput (name triple, one case) | ≈13,000/s |
+| `to_nominative`: full person, first time | ~3.3 ms |
+| `to_nominative`: full person, repeated names | ~0.7 ms (~0.3 ms with `case=`) |
+| `to_nominative`: military rank / appointment, repeated | ~70–100 µs |
+| `to_nominative`: patronymic only | ~85 µs |
 
 The only slow path is the first classification of an ambiguous surname (the
 neural network runs in pure Python); results are memoized, so each unique

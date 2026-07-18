@@ -77,6 +77,45 @@ def main():
     bench("detect_gender (patronymic)",
           lambda: shevchenko.detect_gender(patronymic_name="Григорович"))
 
+    from shevchenko._inverse import _military_word_candidates, _part_candidates
+
+    def uncached(fn):
+        def run():
+            _part_candidates.cache_clear()
+            _military_word_candidates.cache_clear()
+            fn()
+        return run
+
+    print()
+    bench("to_nominative: full person, case unknown (uncached)",
+          uncached(lambda: shevchenko.to_nominative(
+              given_name="Тараса", patronymic_name="Григоровича",
+              family_name="Шевченка")))
+    bench("to_nominative: full person, case unknown (memoized)",
+          lambda: shevchenko.to_nominative(
+              given_name="Тараса", patronymic_name="Григоровича",
+              family_name="Шевченка"))
+    bench("to_nominative: full person, case known",
+          lambda: shevchenko.to_nominative(
+              given_name="Тараса", patronymic_name="Григоровича",
+              family_name="Шевченка", case="genitive"))
+    bench("to_nominative: family name only, case known",
+          lambda: shevchenko.to_nominative(
+              family_name="Шевченка", gender="masculine", case="genitive"))
+    bench("to_nominative: patronymic only",
+          lambda: shevchenko.to_nominative(patronymic_name="Григоровича"))
+    bench("to_nominative: military rank (uncached)",
+          uncached(lambda: shevchenko.to_nominative(
+              military_rank="старшого солдата")))
+    bench("to_nominative: military rank (memoized)",
+          lambda: shevchenko.to_nominative(military_rank="старшого солдата"))
+    bench("to_nominative: military appointment (memoized)",
+          lambda: shevchenko.to_nominative(
+              military_appointment="заступника командира взводу"))
+    bench("to_nominative: already-nominative input",
+          lambda: shevchenko.to_nominative(
+              given_name="Тарас", family_name="Шевченко", gender="masculine"))
+
     corpus = json.loads(
         (Path(__file__).parent / "tests" / "data" / "anthroponyms.json")
         .read_text(encoding="utf-8"))

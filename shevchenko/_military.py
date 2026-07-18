@@ -3,8 +3,8 @@
 import json
 import re
 from functools import lru_cache
-from importlib import resources
 
+from ._data import read_text
 from ._inflector import inflect_word
 
 RANK = "militaryRank"
@@ -16,8 +16,7 @@ _DELIMITERS_END = re.compile(r'["\'()]+$')
 
 @lru_cache(maxsize=None)
 def _load_json(file_name):
-    data = resources.files(__package__).joinpath(f"data/{file_name}")
-    return json.loads(data.read_text(encoding="utf-8"))
+    return json.loads(read_text(file_name))
 
 
 def _matches_all(patterns, word):

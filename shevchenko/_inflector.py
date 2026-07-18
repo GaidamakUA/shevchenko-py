@@ -3,8 +3,8 @@
 import json
 import re
 from functools import lru_cache
-from importlib import resources
 
+from ._data import read_text
 from ._language import copy_letter_case
 
 # Python's stdlib `re` rejects variable-width lookbehinds, which two upstream
@@ -24,12 +24,8 @@ def _compile(pattern):
 
 
 def _load_rules():
-    data = resources.files(__package__).joinpath("data/declension-rules.json")
-    rules = json.loads(data.read_text(encoding="utf-8"))
+    rules = json.loads(read_text("declension-rules.json"))
     rules.sort(key=lambda rule: rule["priority"], reverse=True)
-    for rule in rules:
-        _compile(rule["pattern"]["find"])
-        _compile(rule["pattern"]["modify"])
     return rules
 
 
@@ -37,9 +33,11 @@ _RULES = _load_rules()
 
 
 def _apply_rule(rule, word, case):
-    commands_by_group = next(iter(rule["grammaticalCases"][case]), None)
-    if commands_by_group is None:
+    # Cases with no commands are omitted from the data entirely (word unchanged).
+    commands = rule["grammaticalCases"].get(case)
+    if not commands:
         return word
+    commands_by_group = commands[0]
     modify = _compile(rule["pattern"]["modify"])
 
     def replace(match):

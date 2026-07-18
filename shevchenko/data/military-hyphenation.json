@@ -1,15 +1,1 @@
-[
-  {
-    "include": [
-      "-",
-      "^(майстер)"
-    ],
-    "useCase": "militaryAppointment"
-  },
-  {
-    "include": [
-      "-",
-      "^(?!штаб|майстер|генерал)"
-    ]
-  }
-]
+[{"include":["-","^(майстер)"],"useCase":"militaryAppointment"},{"include":["-","^(?!штаб|майстер|генерал)"]}]

@@ -6,6 +6,7 @@ Ukrainian grammatical-case declension of **personal names**, **military ranks**,
 [shevchenko-ext-military](https://github.com/tooleks/shevchenko-ext-military).
 
 - Zero runtime dependencies (pure Python ≥ 3.9, stdlib only)
+- Tiny: ~30 KB wheel, ~116 KB installed (18 KB code + 98 KB data), 8 ms import
 - All 7 Ukrainian grammatical cases
 - Gender auto-detection from the patronymic or given name
 - The upstream ML surname classifier reimplemented as ~30 lines of pure Python
@@ -183,14 +184,14 @@ thread):
 
 | Operation | Speed |
 |---|---|
-| Cold import (rules load + regex compile) | ~27 ms, once |
-| Full person (3 names + rank + appointment), 1 case | ~135 µs (≈7,300/s) |
-| Single name field | ~22 µs (≈45,000/s) |
-| Military rank / appointment phrase | ~65–80 µs (≈13–15,000/s) |
-| `detect_gender` | ~2 µs (≈460,000/s) |
-| Ambiguous surname, first time (pure-Python RNN) | ~1.6 ms |
-| Ambiguous surname, repeated (memoized) | ~18 µs |
-| Real-corpus throughput (name triple, one case) | ≈6,000/s |
+| Cold import (data load; regexes compile lazily) | ~8 ms, once |
+| Full person (3 names + rank + appointment), 1 case | ~140 µs (≈7,000/s) |
+| Single name field | ~20–24 µs (≈42–50,000/s) |
+| Military rank / appointment phrase | ~40–50 µs (≈21–25,000/s) |
+| `detect_gender` | ~1 µs (≈700,000/s) |
+| Ambiguous surname, first time (pure-Python RNN) | ~0.9 ms |
+| Ambiguous surname, repeated (memoized) | ~10 µs |
+| Real-corpus throughput (name triple, one case) | ≈13,000/s |
 
 The only slow path is the first classification of an ambiguous surname (the
 neural network runs in pure Python); results are memoized, so each unique
@@ -208,7 +209,7 @@ suite is not, since this port's API surface deliberately differs.
 
 ## How it works
 
-Declension is rule-based: ~400 regex rules from upstream (`shevchenko/data/`)
+Declension is rule-based: 99 regex rules from upstream (`shevchenko/data/`)
 keyed by gender, word class, and usage, applied by priority. Surnames whose word
 class is ambiguous (e.g. feminine `-а/-я`, masculine `-ий/-ой/-их`) are
 classified noun-vs-adjective by the upstream neural network — an
@@ -216,6 +217,12 @@ Embedding→SimpleRNN(16)→Dense model small enough (4 KB) to run in pure Pytho
 (`shevchenko/_classifier.py`). Two upstream regexes use variable-width
 lookbehinds unsupported by Python's `re` and are rewritten to equivalent forms at
 load time (`shevchenko/_inflector.py`).
+
+The runtime data is regenerated from the upstream sources by
+`tools/build_data.py` (dev-only): it strips documentation-only fields, drops
+empty case entries, minifies, and verifies every pattern compiles under
+Python's `re`. Data loading uses plain file reads instead of
+`importlib.resources`, whose import chain alone costs ~25 ms.
 
 ## Differences from shevchenko-js
 

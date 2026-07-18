@@ -37,7 +37,7 @@ def bench_import():
             capture_output=True, text=True, cwd=Path(__file__).parent, check=True,
         )
         times.append(float(result.stdout))
-    print(f"{'cold import (rules load + regex compile)':<52} "
+    print(f"{'cold import (data load; regexes compile lazily)':<52} "
           f"{statistics.median(times) * 1e3:>9,.1f} ms (median of 5)")
 
 

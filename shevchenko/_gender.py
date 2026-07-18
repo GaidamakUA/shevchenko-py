@@ -3,15 +3,14 @@
 import json
 import re
 from functools import lru_cache
-from importlib import resources
 
+from ._data import read_text
 from ._language import FEMININE, MASCULINE
 
 
 @lru_cache(maxsize=None)
 def _load_detector(file_name):
-    data = resources.files(__package__).joinpath(f"data/{file_name}")
-    rules = json.loads(data.read_text(encoding="utf-8"))
+    rules = json.loads(read_text(file_name))
     return (
         re.compile(rules["masculine"], re.IGNORECASE),
         re.compile(rules["feminine"], re.IGNORECASE),

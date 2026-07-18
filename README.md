@@ -6,7 +6,7 @@ Ukrainian grammatical-case declension of **personal names**, **military ranks**,
 [shevchenko-ext-military](https://github.com/tooleks/shevchenko-ext-military).
 
 - Zero runtime dependencies (pure Python ≥ 3.9, stdlib only)
-- Tiny: ~30 KB wheel, ~150 KB installed, 8 ms import
+- Tiny: ~44 KB wheel, ~170 KB installed (39 KB code + 130 KB data), ~9 ms import
 - All 7 Ukrainian grammatical cases
 - **Inverse declension**: recover the nominative from any case
   (`to_nominative`) — a capability the JS original does not have
@@ -266,13 +266,24 @@ surname pays it once per process.
 
 ## Fidelity
 
-Tested against the complete upstream corpora (2334 fixtures: every anthroponym
-test case, every rank and appointment in all 7 cases, and the 1144-name gender
-detection dataset) and differentially verified against the live JS library on
-3990 additional word/case combinations — zero mismatches. All upstream
-functional unit tests (letter case, syllables, alphabet encoding, classifier
-input encoding and decode threshold) are ported; upstream's input-validation
-suite is not, since this port's API surface deliberately differs.
+The suite (2,348 tests) covers:
+
+- **Forward declension** against the complete upstream corpora: every
+  anthroponym test case, every military rank and appointment in all 7 cases,
+  and the 1,144-name gender detection dataset. Also differentially verified
+  against the live JS library on 3,990 additional word/case combinations —
+  zero mismatches.
+- **Inverse declension** against the same corpora, both as aggregate accuracy
+  floors and as the round-trip property
+  `in_case(case, to_nominative(x)) == x`. The recall invariant — the true
+  nominative is never absent from result + alternatives — is asserted over
+  every corpus form.
+- All upstream functional unit tests (letter case, syllables, alphabet
+  encoding, classifier input encoding and decode threshold) are ported;
+  upstream's input-validation suite is not, since this port's API surface
+  deliberately differs.
+- Data integrity: every regex in the shipped data must compile under
+  Python's `re` (the fail-fast guard for upstream rule re-syncs).
 
 ## How it works
 

@@ -1,0 +1,4 @@
+prune tests
+prune tools
+prune reference
+exclude benchmark.py

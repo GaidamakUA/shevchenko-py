@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "shevchenko"
+name = "shevchenko-py"
 version = "0.1.0"
-description = "Ukrainian declension of personal names, military ranks, and appointments (port of shevchenko-js)"
+description = "Zero-dependency Ukrainian declension of personal names, military ranks, and appointments (port of shevchenko-js). Import name: shevchenko."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Misha" }]

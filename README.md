@@ -14,8 +14,13 @@ Ukrainian grammatical-case declension of **personal names**, **military ranks**,
 ## Install
 
 ```sh
-pip install .
+pip install shevchenko-py
 ```
+
+The distribution is named `shevchenko-py`; the import name is `shevchenko`.
+Don't install this alongside the unrelated [`shevchenko`](https://pypi.org/project/shevchenko/)
+PyPI package (a different port, anthroponyms only) — both provide the
+`shevchenko` module.
 
 ## Quick start
 

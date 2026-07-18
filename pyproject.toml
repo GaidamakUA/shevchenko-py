@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shevchenko-py"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency Ukrainian declension of personal names, military ranks, and appointments (port of shevchenko-js). Import name: shevchenko."
 readme = "README.md"
 license = { text = "MIT" }

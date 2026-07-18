@@ -23,6 +23,14 @@ def _matches_all(patterns, word):
     return all(re.search(pattern, word, re.IGNORECASE) for pattern in patterns)
 
 
+def word_class(word):
+    """Word class ("noun"/"adjective") the classifier rules assign, or None."""
+    for rule in _load_json("military-word-classes.json"):
+        if _matches_all(rule["include"], word):
+            return rule["wordClass"]
+    return None
+
+
 def _inflect_single_word(word, case):
     core = word
     start_match = _DELIMITERS_START.search(core)

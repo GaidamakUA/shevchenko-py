@@ -94,6 +94,8 @@ def main():
     build_family_name_classes()
 
     for source, name in [
+        (JS / "gender-detection" / "data" / "given-names-genders.json",
+         "given-names.json"),
         (JS / "gender-detection" / "artifacts" / "given-name-rules.json",
          "given-name-rules.json"),
         (JS / "gender-detection" / "artifacts" / "patronymic-name-rules.json",

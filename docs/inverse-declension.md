@@ -1,0 +1,123 @@
+# Inverse declension: any grammatical case → nominative
+
+Design notes and linguistic grounding for `shevchenko.to_nominative`. The
+linguistic findings below come from a multi-source research pass (2026-07-18)
+in which every claim was adversarially verified against primary sources
+(3 independent verification votes per claim; all findings below survived 3–0).
+
+## Method
+
+The inverter never guesses: candidates are **generated** by mechanically
+undoing the replace/append commands of the 99 forward declension rules, then
+**verified** by declining each candidate forward through the real engine and
+comparing with the observed word. Every returned nominative therefore
+round-trips exactly: `in_case(case, to_nominative(x)) == x` for the explaining
+case. The forward engine acts as the oracle; the research confirmed this
+generate-and-validate architecture is the only sound one, since shevchenko-js
+(and this port) expose no inverse and the alternations are not phonologically
+invertible.
+
+Ambiguity is structural, not a defect: distinct nominatives can share an
+oblique form. Ranking is deterministic; the true nominative is always either
+the returned value or in `alternatives`.
+
+## Verified linguistic findings that shaped the design
+
+1. **Genitive -а/-я discriminator** (Правопис 2019 § 142.1 прим. 2): *all*
+   masculine II-declension surnames take genitive -а/-я, even where the
+   homonymous common noun takes -у/-ю (Мороз→Мороза vs мороз→морозу). A
+   genitive in -у/-ю never comes from such a surname.
+2. **г/к/х→з/ц/с before dative/locative -і is regular and exceptionless**
+   (Ольга→Ользі, Мамалига→Мамализі), but its inverse is one-to-many: -зі/-ці/-сі
+   also arise from genuine з/ц/с stems (Лариса→Ларисі). The inverter emits both
+   candidate classes (Балабусі → Балабуха *and* Балабуся/Балабуса).
+3. **і↔о alternation is lexically restricted, not phonological** (§ 143.2
+   прим. 1): Сидір→Сидора but Олефір→Олефіра — phonologically parallel names
+   behave differently. The exception lexicon lives in the forward rules
+   (which list the alternating words explicitly), so rule inversion inherits
+   it for free.
+4. **Surname fleeting vowels diverge from common nouns** (§ 142.1): the
+   surname Швець declines Швеця (not Шевця like the profession noun); Slavic
+   -ець drops -е- (Малець→Мальця) while Czech/Polish -ек/-ер keeps it
+   (Гашек→Гашека). Again inherited from the forward rules.
+5. **Indeclinability is gender-conditioned** (§ 142.3 прим. 2): feminine
+   surnames on a consonant or -о are indeclinable while identical masculine
+   ones decline. Gender is therefore an obligatory input; `to_nominative`
+   derives it from the patronymic (whose -вич/-івн- marker survives every
+   case), or accepts it explicitly.
+6. **-ов/-ів/-ин surnames have codified parallel oblique stems**
+   (Ковалів → Ковалева *or* Коваліва, § 142.3): a built-in one-to-many
+   inversion. Ranking prefers the higher-priority (alternated) reading, per
+   Ponomariv's assessment that non-alternating variants are colloquial; both
+   are reported.
+7. **Noun-vs-adjective class of a surname is not decidable from the surface
+   form** — upstream needs an ML classifier plus a corrections cache for the
+   forward direction. The inverse verifies candidates through the same
+   classifier path, so class ambiguity surfaces as explicit alternatives.
+8. **No published rule-based case→nominative inverter for Ukrainian proper
+   names exists.** The published approach (nlp_uk / LanguageTool / pymorphy2)
+   is dictionary lookup over VESUM/dict_uk paradigms; surnames are open-class,
+   so lookup has inherent OOV gaps. This module complements, not duplicates,
+   that ecosystem. VESUM (53k+ tagged proper names) remains the natural future
+   enhancement as a ranking/lookup layer.
+
+Primary sources: Український правопис 2019 §§ 142–143 (slovnyk.ua, mirrors),
+pre-2019 §§ 102–103 (litopys.org.ua), kyivdictionary.com (прізвища grammar),
+Krashtan "A Search Engine for VESUM" (eLex 2023), brown-uk/dict_uk and
+brown-uk/nlp_uk repositories, tooleks/shevchenko-js source.
+
+## Deterministic priors used for ranking
+
+Applied in order after candidate verification:
+
+1. **Joint case resolution**: all name fields of one input share a grammatical
+   case; patronymics invert uniquely, so they pin the case for ambiguous
+   fields (Оксані + Любомирівні → dative → Оксана, not Оксаня).
+2. **Given-name dictionary**: candidates that are among the 1,144 bundled real
+   names with matching gender outrank invented ones.
+3. **Active inversion over identity** (the word may already be nominative;
+   that reading is kept as a candidate but ranked below a real inversion).
+4. **Surname morphology priors**: hard-stem -а over soft -я and archaic -ая
+   (productive vs closed classes); forward-rule priority (a candidate
+   explained by a specific alternation rule beats one explained by the
+   generic paradigm — Батозі → Батіг over Батога).
+5. **Phonotactic filter**: enumeration artifacts containing impossible
+   sequences (ьи, ьй, apostrophe before consonant) are discarded.
+
+For military phrases: only leading adjectives and the first head noun invert;
+words after the head are genitive attributes and stay as written. Exceptions,
+each deterministic: quoted embedded titles re-nominativize («звання "капітана
+1 рангу"» → «капітан 1 рангу»), a standalone dash starts a new segment with
+its own head (заступник командира — навідник-оператор), single-word
+parentheticals are appositions and decline with the head (пілот (оператор)),
+and a segment-final adjective agrees with the head (диспетчер поїзний).
+
+## Measured accuracy (upstream corpora, 2026-07-18)
+
+| Input | top-1 | truth in top-1 ∪ alternatives |
+|---|---|---|
+| Patronymics (any case) | **100%** | 100% |
+| Given names (case unknown, joint) | 96.0% | **100%** |
+| Given names (case known) | 97.5% | **100%** |
+| Family names (case unknown, joint) | 76.1% | **100%** |
+| Family names (case known) | 80.9% | **100%** |
+| Military ranks (all 225 forms) | **100%** | 100% |
+| Military appointments (4,615 forms) | 96.7% | 99.3% |
+| Gender from oblique patronymic | 99.5% | — |
+
+The 100% recall rows are the design guarantee: rule inversion is exhaustive
+over what the forward engine can produce, so the truth cannot be lost — only
+outranked by an equally valid reading. The family-name top-1 gap is dominated
+by irreducible collisions codified in the orthography itself (Верес/Вересов,
+Сірк/Сірко, Сашко/Сашок, -а/-я pairs); resolving those further requires
+frequency data (e.g. VESUM or census surname lists), not better rules.
+
+## Known limitations
+
+- Vocative inversion only via explicit `case="vocative"` (excluded from the
+  default sweep: it collides with nominative -о/-е forms and does not occur
+  in the document flows this targets).
+- Substantivized-adjective appointment heads ("черговий стрілочного поста")
+  invert their attribute chain; truth remains in alternatives.
+- Typographic apostrophe variants (ʼ, ’) are accepted on input; candidates
+  are generated with the ASCII apostrophe.

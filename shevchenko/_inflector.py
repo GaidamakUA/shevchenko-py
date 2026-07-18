@@ -56,12 +56,11 @@ def _apply_rule(rule, word, case):
     return copy_letter_case(word, modify.sub(replace, word))
 
 
-def inflect_word(word, case, gender, word_class=None, application_type=None, strict=False):
-    """Inflect a single word, applying the highest-priority matching rule.
+def find_rule(word, gender, word_class=None, application_type=None, strict=False):
+    """Return the highest-priority declension rule matching the word, or None.
 
     ``application_type`` limits rules to a usage ("givenName", "patronymicName",
     "familyName"); non-strict matching also admits rules with no usage listed.
-    Returns the word unchanged when no rule matches.
     """
     for rule in _RULES:
         if gender not in rule["gender"]:
@@ -77,5 +76,13 @@ def inflect_word(word, case, gender, word_class=None, application_type=None, str
             continue
         if not _compile(rule["pattern"]["find"]).search(word):
             continue
-        return _apply_rule(rule, word, case)
-    return word
+        return rule
+    return None
+
+
+def inflect_word(word, case, gender, word_class=None, application_type=None, strict=False):
+    """Inflect a single word; returns it unchanged when no rule matches."""
+    rule = find_rule(word, gender, word_class, application_type, strict)
+    if rule is None:
+        return word
+    return _apply_rule(rule, word, case)

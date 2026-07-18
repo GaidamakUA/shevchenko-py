@@ -44,13 +44,18 @@ def _is_uncertain_family_name(part, gender):
     return False
 
 
+def resolve_family_word_class(part, gender):
+    """Word class the forward engine would use for this family-name part."""
+    if _is_uncertain_family_name(part, gender):
+        return classify_family_name(part)
+    return None
+
+
 def inflect_family_name(name, gender, case):
     def inflect_part(part, is_last):
         if not is_last and is_monosyllable(part):
             return part
-        word_class = None
-        if _is_uncertain_family_name(part, gender):
-            word_class = classify_family_name(part)
+        word_class = resolve_family_word_class(part, gender)
         return inflect_word(
             part, case, gender, word_class=word_class, application_type="familyName"
         )

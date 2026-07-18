@@ -16,7 +16,7 @@ Ukrainian grammatical-case declension of **personal names**, **military ranks**,
 pip install .
 ```
 
-## Usage
+## Quick start
 
 ```python
 import shevchenko
@@ -33,32 +33,148 @@ shevchenko.in_genitive(
 #  'military_appointment': 'заступника командира взводу'}
 ```
 
-Available functions: `in_nominative`, `in_genitive`, `in_dative`, `in_accusative`,
-`in_ablative` (орудний), `in_locative`, `in_vocative`, plus `in_case(case, ...)`
-with a case name from `shevchenko.CASES`.
+## API reference
 
-Fields (all optional, at least one required): `given_name`, `patronymic_name`,
-`family_name`, `military_rank`, `military_appointment`. Input may be a dict, kwargs,
-or both. Letter case of the input is preserved (`ШЕВЧЕНКО` → `ШЕВЧЕНКА`).
+Everything is importable from the top-level `shevchenko` package. Anything
+prefixed with `_` (modules `_inflector`, `_names`, …) is internal and not a
+stable interface.
 
-`gender` (`"masculine"`/`"feminine"`) is required only for name fields and is
-auto-detected from the patronymic or given name when omitted:
+### Declension functions
 
 ```python
-shevchenko.in_dative(family_name="Шевченко", patronymic_name="Григорович")
-# {'patronymic_name': 'Григоровичу', 'family_name': 'Шевченку'}
+shevchenko.in_nominative(input=None, **kwargs) -> dict   # називний  (хто? що?)
+shevchenko.in_genitive(input=None, **kwargs) -> dict     # родовий   (кого? чого?)
+shevchenko.in_dative(input=None, **kwargs) -> dict       # давальний (кому? чому?)
+shevchenko.in_accusative(input=None, **kwargs) -> dict   # знахідний (кого? що?)
+shevchenko.in_ablative(input=None, **kwargs) -> dict     # орудний   (ким? чим?)
+shevchenko.in_locative(input=None, **kwargs) -> dict     # місцевий  (на кому? на чому?)
+shevchenko.in_vocative(input=None, **kwargs) -> dict     # кличний   (звертання)
 
-shevchenko.detect_gender(patronymic_name="Григорівна")
-# 'feminine'
+shevchenko.in_case(case, input=None, **kwargs) -> dict
 ```
 
-Words inside rank/appointment phrases that the rules don't recognize
-(proper names, abbreviations, qualifiers already in genitive) are left unchanged:
+All seven are thin wrappers around `in_case` with the case fixed. Upstream calls
+the instrumental case (орудний) "ablative"; this port keeps that naming.
+
+`in_case(case, ...)` takes the case as a string — one of `shevchenko.CASES`
+(`"nominative"`, `"genitive"`, `"dative"`, `"accusative"`, `"ablative"`,
+`"locative"`, `"vocative"`) — useful when the case is chosen at runtime:
 
 ```python
-shevchenko.in_ablative(military_appointment='оператор БПЛА "Фурія"')
-# {'military_appointment': 'оператором БПЛА "Фурія"'}
+for case in shevchenko.CASES:
+    print(shevchenko.in_case(case, gender="masculine", given_name="Тарас"))
 ```
+
+#### Input
+
+Fields may be passed as a dict, as keyword arguments, or both (keyword
+arguments override the dict):
+
+```python
+shevchenko.in_vocative({"given_name": "Тарас"}, family_name="Шевченко")
+# {'given_name': 'Тарасе', 'family_name': 'Шевченку'}
+```
+
+| Field | Meaning | Example |
+|---|---|---|
+| `given_name` | First name (ім'я) | `"Тарас"` |
+| `patronymic_name` | Patronymic (по батькові) | `"Григорович"` |
+| `family_name` | Surname (прізвище) | `"Шевченко"` |
+| `military_rank` | Rank phrase (військове звання) | `"старший солдат"` |
+| `military_appointment` | Appointment/position phrase (посада) | `"заступник командира взводу"` |
+| `gender` | `"masculine"` / `"feminine"`; optional, see below | `"masculine"` |
+
+All fields are optional strings, but at least one non-`gender` field is
+required. Unknown keys raise `InputValidationError` (so `givenName=` typos are
+caught, not silently ignored). Values are NFC-normalized before matching.
+
+#### The `gender` parameter
+
+`gender` applies to the three name fields. If omitted, it is auto-detected from
+the patronymic (preferred) or the given name — same logic as
+[`detect_gender`](#detect_gender). Two consequences:
+
+- Input with a patronymic or a recognizable given name never needs `gender`.
+- A lone `family_name` usually can't be sexed — pass `gender` explicitly or
+  `InputValidationError` is raised.
+
+Military fields don't need `gender` at all: each word inside a rank or
+appointment phrase carries its own grammatical gender (`медична сестра`
+declines as feminine regardless of the person).
+
+#### Return value
+
+A dict containing **only the fields you passed in** (never `gender`), each
+value inflected in the requested case. Field order is fixed: `given_name`,
+`patronymic_name`, `family_name`, `military_rank`, `military_appointment`.
+
+#### Behavior notes
+
+- **Letter case is preserved**: `ШЕВЧЕНКО` → `ШЕВЧЕНКА`, `Шевченко` → `Шевченка`.
+- **Hyphenated names** decline part by part (`Нечуй-Левицький` →
+  `Нечуя-Левицького`); monosyllabic non-final surname parts stay frozen
+  (`Драй-Хмара` → `Драй-Хмари`).
+- **Unknown words in military phrases** — proper names, abbreviations,
+  qualifiers already in genitive — pass through unchanged:
+
+  ```python
+  shevchenko.in_ablative(military_appointment='оператор БПЛА "Фурія"')
+  # {'military_appointment': 'оператором БПЛА "Фурія"'}
+  ```
+- **Unknown names** that no declension rule matches are returned unchanged
+  rather than guessed at.
+
+#### Errors
+
+`InputValidationError` (subclass of `ValueError`) is raised when:
+
+- `case` is not one of `CASES` (for `in_case`),
+- no field besides `gender` is provided,
+- a field value is not a string,
+- an unknown parameter is passed,
+- `gender` is neither `"masculine"`, `"feminine"`, nor omitted,
+- `gender` is omitted for name fields and cannot be auto-detected.
+
+### `detect_gender`
+
+```python
+shevchenko.detect_gender(input=None, **kwargs) -> str | None
+```
+
+Detects the grammatical gender from `patronymic_name` (checked first) or
+`given_name` endings. Accepts `family_name` too, but a surname alone is never
+used for detection. Returns `"masculine"`, `"feminine"`, or `None` when
+undetectable — unlike the declension functions it does not raise on ambiguity.
+
+```python
+shevchenko.detect_gender(patronymic_name="Григорович")   # 'masculine'
+shevchenko.detect_gender(given_name="Оксана")            # 'feminine'
+shevchenko.detect_gender(family_name="Шевченко")         # None
+```
+
+Input rules are the same as for declension: dict and/or kwargs, at least one
+field, strings only, unknown keys raise `InputValidationError`.
+
+### Constants
+
+| Constant | Value |
+|---|---|
+| `shevchenko.CASES` | `("nominative", "genitive", "dative", "accusative", "ablative", "locative", "vocative")` |
+| `shevchenko.NOMINATIVE` … `shevchenko.VOCATIVE` | The individual case strings |
+| `shevchenko.GENDERS` | `("masculine", "feminine")` |
+| `shevchenko.MASCULINE`, `shevchenko.FEMININE` | The individual gender strings |
+| `shevchenko.__version__` | Package version string |
+
+The constants are plain strings/tuples, so `gender="feminine"` and
+`gender=shevchenko.FEMININE` are interchangeable.
+
+### `InputValidationError`
+
+```python
+class InputValidationError(ValueError)
+```
+
+Raised by all public functions on invalid input; see [Errors](#errors).
 
 ## Fidelity
 
@@ -68,9 +184,7 @@ detection dataset) and differentially verified against the live JS library on
 3990 additional word/case combinations — zero mismatches. All upstream
 functional unit tests (letter case, syllables, alphabet encoding, classifier
 input encoding and decode threshold) are ported; upstream's input-validation
-suite is not, since this port's API surface deliberately differs. Two upstream military fixtures ("Токар", "Старший токар") are
-skipped: their expected data is stale and contradicts the current upstream engine
-itself.
+suite is not, since this port's API surface deliberately differs.
 
 ## How it works
 
@@ -82,6 +196,16 @@ Embedding→SimpleRNN(16)→Dense model small enough (4 KB) to run in pure Pytho
 (`shevchenko/_classifier.py`). Two upstream regexes use variable-width
 lookbehinds unsupported by Python's `re` and are rewritten to equivalent forms at
 load time (`shevchenko/_inflector.py`).
+
+## Differences from shevchenko-js
+
+| | shevchenko-js | shevchenko-py |
+|---|---|---|
+| Field names | `givenName`, `familyName`, … | `given_name`, `family_name`, … |
+| Military fields | separate extension, `registerExtension(...)` | built in |
+| `gender` | always required | auto-detected when omitted |
+| API style | `async`/`await` | plain synchronous calls |
+| Validation errors | `InputValidationError extends TypeError` | `InputValidationError(ValueError)` |
 
 ## License
 

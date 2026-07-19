@@ -54,8 +54,8 @@ def test_names_corpus_recall_and_accuracy():
         # The design guarantee: the truth is never lost.
         assert s["top1"] + s["recall"] == s["total"], field
     assert stats["patronymic_name"]["top1"] == stats["patronymic_name"]["total"]
-    assert stats["given_name"]["top1"] / stats["given_name"]["total"] >= 0.94
-    assert stats["family_name"]["top1"] / stats["family_name"]["total"] >= 0.74
+    assert stats["given_name"]["top1"] / stats["given_name"]["total"] >= 0.98
+    assert stats["family_name"]["top1"] / stats["family_name"]["total"] >= 0.92
 
 
 def test_military_ranks_invert_exactly():
@@ -174,3 +174,176 @@ def test_validation_errors():
         to_nominative(family_name="Романа")  # gender unresolvable
     with pytest.raises(shevchenko.InputValidationError):
         to_nominative(givenName="Івана")
+
+
+# Regression: consonant-stem surnames in oblique cases must invert to the bare
+# stem, not a spurious -о hypocoristic (0.3.0 returned ДЖУЛИКО, МАТВІЙЧУКО, …
+# with the correct form only in alternatives).
+@pytest.mark.parametrize(
+    "observed, expected",
+    [
+        ("ДЖУЛИКА", "ДЖУЛИК"),
+        ("МАТВІЙЧУКА", "МАТВІЙЧУК"),  # the whole -ук/-юк class
+        ("ЩУРА", "ЩУР"),
+        ("ГУЦОЛА", "ГУЦОЛ"),
+        ("ГЕНЦАРА", "ГЕНЦАР"),
+        ("КАШПУРА", "КАШПУР"),
+        ("ГОНЧАРА", "ГОНЧАР"),
+    ],
+)
+def test_consonant_stem_over_spurious_o(observed, expected):
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+# ... while genuine -о surnames keep their -о: -енко always, and -ко after a
+# consonant (whose bare-stem competitor would end in an impossible cluster).
+@pytest.mark.parametrize(
+    "observed, expected",
+    [
+        ("КРАВЧЕНКА", "КРАВЧЕНКО"),
+        ("ШЕВЧЕНКА", "ШЕВЧЕНКО"),
+        ("БОЙКА", "БОЙКО"),
+        ("СІРКА", "СІРКО"),
+        ("ГРИШКА", "ГРИШКО"),
+    ],
+)
+def test_o_stem_preserved(observed, expected):
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+# Regression: -ій/-ай/-ей/-ой surnames in genitive got a vowel+ь primary
+# ("ГАЙДАЬ"), impossible in Ukrainian orthography (0.3.0).
+@pytest.mark.parametrize(
+    "observed, expected",
+    [
+        ("ГАЙДАЯ", "ГАЙДАЙ"),
+        ("БАБІЯ", "БАБІЙ"),
+        ("НАДТОЧІЯ", "НАДТОЧІЙ"),
+        ("ЦХАЯ", "ЦХАЙ"),
+        ("ДОВГОШЕЯ", "ДОВГОШЕЙ"),
+    ],
+)
+def test_vowel_stem_yields_yot_not_soft_sign(observed, expected):
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+def test_no_orthographically_impossible_candidates():
+    # Neither the primary nor any alternative may contain sequences that
+    # cannot occur in Ukrainian: vowel+ь, ьи/ьй, or consonant+й outside -йо-.
+    import re
+
+    impossible = re.compile(
+        "[аеєиіїоуюя]ь|ь[иьй]|[бвгґджзклмнпрстфхцчшщ]й(?!о)", re.IGNORECASE
+    )
+    for observed in ["ГАЙДАЯ", "ВАЛЯ", "БАБІЯ", "Йоя", "Кисіля"]:
+        result = to_nominative(family_name=observed, gender="masculine")
+        for value in [result["family_name"], *result.get("alternatives", {}).get("family_name", [])]:
+            if value.lower() == observed.lower():
+                continue  # the identity reading is the input itself
+            assert not impossible.search(value), (observed, value)
+
+
+def test_soft_stem_over_rare_hypocoristic():
+    result = to_nominative(family_name="ВАЛЯ", gender="masculine")
+    assert result["family_name"] == "ВАЛЬ"
+
+
+def test_accusative_family_rescued_by_patronymic():
+    # Raw -у is ambiguous (dative of КОЦЮБ vs accusative of КОЦЮБА); the
+    # patronymic's case ending disambiguates jointly.
+    result = to_nominative(
+        family_name="КОЦЮБУ",
+        given_name="Олександра",
+        patronymic_name="Олександровича",
+    )
+    assert result["family_name"] == "КОЦЮБА"
+    result = to_nominative(
+        family_name="ГОДОВАНЧУКУ",
+        given_name="Олександру",
+        patronymic_name="Олександровичу",
+    )
+    assert result["family_name"] == "ГОДОВАНЧУК"
+
+
+def test_single_field_ranked_by_morphology_not_case_order():
+    # Regression: single-field inputs used to anchor on the earliest sweep
+    # case (dative), letting fem-style -а readings beat vowel-alternation
+    # stems (Батозі -> Батога, Кривоносі -> Кривоноха).
+    assert to_nominative(family_name="Батозі", gender="masculine")["family_name"] == "Батіг"
+    assert (
+        to_nominative(family_name="Кривоносі", gender="masculine")["family_name"]
+        == "Кривоніс"
+    )
+
+
+def test_dative_locative_i_prefers_a_stem():
+    # Plain -і is the -а paradigm's only dative/locative form, so the -а
+    # reading must beat invented soft -я stems there (Сковородя). (When a
+    # consonant-stem homograph also exists — Тичина/Тичин — the choice is
+    # genuinely ambiguous and stays priority-ranked, with both readings kept.)
+    assert (
+        to_nominative(family_name="Сковороді", gender="masculine")["family_name"]
+        == "Сковорода"
+    )
+    result = to_nominative(family_name="Тичині", gender="masculine")
+    readings = [result["family_name"], *result["alternatives"]["family_name"]]
+    assert "Тичина" in readings and "Тичин" in readings
+
+
+def test_ovi_is_dative_of_stem_not_ov_surname():
+    assert (
+        to_nominative(family_name="Шевченкові", gender="masculine")["family_name"]
+        == "Шевченко"
+    )
+    assert (
+        to_nominative(family_name="Гончарові", gender="masculine")["family_name"]
+        == "Гончар"
+    )
+    # but -ов surnames survive their own common oblique forms
+    assert (
+        to_nominative(family_name="Павловим", gender="masculine")["family_name"]
+        == "Павлов"
+    )
+
+
+def test_adjectival_surnames():
+    assert to_nominative(family_name="ШИТОГО", gender="masculine")["family_name"] == "ШИТИЙ"
+    # soft adjectives must not produce -ьой/-ькій pseudo-nominatives
+    assert (
+        to_nominative(family_name="Заболотнього", gender="masculine")["family_name"]
+        == "Заболотній"
+    )
+    assert (
+        to_nominative(family_name="Котляревського", gender="masculine")["family_name"]
+        == "Котляревський"
+    )
+
+
+def test_feminine_oblique_forms():
+    assert to_nominative(family_name="ГУРЄЄВУ", gender="feminine")["family_name"] == "ГУРЄЄВА"
+    assert to_nominative(family_name="СЕРБУ", gender="feminine")["family_name"] == "СЕРБА"
+
+
+def test_gender_resolved_from_given_name_dictionary():
+    # No patronymic signal: the given name is inverted against the bundled
+    # dictionary ("Івана" -> Іван, masculine), instead of raising.
+    result = to_nominative(family_name="ЛЕЙКА", given_name="Івана")
+    assert result["gender"] == "masculine"
+    assert result["given_name"] == "Іван"
+
+    result = to_nominative(given_name="Олени")
+    assert result["gender"] == "feminine"
+    assert result["given_name"] == "Олена"
+
+    # Ambiguous dictionary hits (masc Валентин gen. vs fem Валентина nom.)
+    # still raise rather than guess.
+    with pytest.raises(shevchenko.InputValidationError):
+        to_nominative(family_name="ЛИСА", given_name="Валентина")
+
+
+def test_hyphenated_given_name_uses_dictionary_per_part():
+    result = to_nominative(given_name="Анни-Марії", gender="feminine")
+    assert result["given_name"] == "Анна-Марія"

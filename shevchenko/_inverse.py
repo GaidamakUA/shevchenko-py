@@ -9,13 +9,17 @@ round-trips exactly: inflect(invert(w), case) == w.
 Inversion cannot always be unique (e.g. genitive "Сірка" is reachable from
 both "Сірк" and "Сірко"), so ranking applies deterministic priors:
 
-1. all name fields of one input share a grammatical case, and patronymics
-   invert unambiguously, so the best-supported shared case constrains the
-   ambiguous fields;
-2. given-name candidates found in the bundled dictionary of real names
+1. given-name candidates found in the bundled dictionary of real names
    (with matching gender) outrank invented ones;
-3. candidates that actively invert outrank the identity reading
-   (word already nominative / indeclinable), which is always listed too.
+2. candidates that actively invert outrank the identity reading
+   (word already nominative / indeclinable), which is always listed too;
+3. all name fields of one input share a grammatical case, and patronymics
+   invert unambiguously, so each field is anchored by the cases the *other*
+   fields support best (a field with no outside support gets no anchor);
+4. morphological shape priors over nominative endings (see
+   ``_ending_rarity``), then forward-rule priority, break remaining ties;
+5. candidates containing orthographically impossible sequences (vowel+ь,
+   consonant+й outside -йо-) are discarded outright.
 """
 
 import json
@@ -42,9 +46,18 @@ _GROUP_LENGTH = re.compile(r"\(\.\{(\d+)\}\)")
 _SIGMA = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'"
 
 # Sequences impossible in Ukrainian orthography; candidates containing them
-# (e.g. "зовнішньий") are artifacts of group enumeration, never real words.
-# Note ья/ью/ьє/ьо are legal (Третьяков, Нью), as is apostrophe + я/ю/є/ї.
-_PHONOTACTIC_BAN = re.compile("ь[иьй]|['][бвгґджзклмнпрстфхцчшщьаоуиіе]")
+# (e.g. "зовнішньий", "гайдаь", "валй") are artifacts of group enumeration,
+# never real words. Note ья/ью/ьє/ьо are legal (Третьяков, Нью), as is
+# apostrophe + я/ю/є/ї. The soft sign only ever softens a preceding consonant,
+# so vowel + ь is impossible; й after a consonant occurs only in the loanword
+# cluster consonant + йо (курйоз, серйозний), never finally or before other
+# letters.
+_PHONOTACTIC_BAN = re.compile(
+    "ь[иьй]"
+    "|['][бвгґджзклмнпрстфхцчшщьйаоуиіе]"
+    "|[аеєиіїоуюя]ь"
+    "|[бвгґджзклмнпрстфхцчшщ]й(?!о)"
+)
 
 _OBLIQUE_CASES = tuple(case for case in CASES if case != NOMINATIVE)
 
@@ -174,6 +187,28 @@ def detect_gender_any_case(patronymic_name):
     return None
 
 
+def detect_gender_from_given(given_name, case=None):
+    """Gender from a given name in any grammatical case, or None.
+
+    Inverts the name under both genders and checks every nominative reading
+    against the bundled dictionary of real given names; a hit for exactly one
+    gender decides ("Івана" -> Іван -> masculine). Ambiguous hits (Валентина
+    reads as masculine Валентин in genitive and feminine Валентина in
+    nominative) and unknown names return None.
+    """
+    known = _known_given_names()
+    hits = set()
+    for gender in (MASCULINE, FEMININE):
+        if any(
+            known.get(candidate.rsplit("-", 1)[-1]) == gender
+            for candidate in field_candidates(given_name, gender, "given_name", case)
+        ):
+            hits.add(gender)
+    if len(hits) == 1:
+        return next(iter(hits))
+    return None
+
+
 # Forward-rule priority orders which pattern the *forward* engine tries
 # first on a known real word, so it generally doubles as a specificity prior
 # for ranking inverse candidates (e.g. the і↔о vowel alternation of "Батіг"
@@ -185,13 +220,12 @@ def detect_gender_any_case(patronymic_name):
 # nominative. "-ьо$"/"-йо$" cover a rare Carpathian hypocoristic pattern
 # (Кузьо, Іваньо) and "-ле$" a single compound lexeme (Перекотиполе); all
 # three otherwise outrank "-ь$", the ordinary soft-stem masculine surname
-# paradigm (Кисіль, Кошель, Хміль) that is far more common in practice. "-й$"
-# ties "-ь$" on priority, and their alphabetical tiebreak (й < ь) then favors
-# the rarer bare-й ending over the common soft-sign one. Demoting these for
-# ranking only (not forward declension) fixes "Валя" -> "Валь" over "Валйо"/
-# "Валй"/"Вале" and improves overall family-name top-1 accuracy against the
-# test corpus (no regression measured for given/patronymic names).
-_INVERSE_PRIORITY_OVERRIDE = {"ьо$": 0, "йо$": 0, "ле$": 0, "й$": 0.5}
+# paradigm (Кисіль, Кошель, Хміль) that is far more common in practice.
+# Demoting these for ranking only (not forward declension) fixes "Валя" ->
+# "Валь" over "Вальо"/"Вале". ("-й$" needs no demotion: after the phonotactic
+# bans, -ь candidates survive only after consonants and -й candidates only
+# after vowels, so the two paradigms never compete on one observed form.)
+_INVERSE_PRIORITY_OVERRIDE = {"ьо$": 0, "йо$": 0, "ле$": 0}
 
 
 def _rule_priority(candidate, gender, kind):
@@ -211,48 +245,122 @@ def _rule_priority(candidate, gender, kind):
     return _INVERSE_PRIORITY_OVERRIDE.get(rule["pattern"]["find"], rule["priority"])
 
 
-def _ending_rarity(candidate, gender):
-    """Penalty for nominative endings that are rare in real Ukrainian names.
+_CONSONANTS = frozenset("бвгґджзйклмнпрстфхцчшщ")
 
-    Hard-stem -а is the productive feminine paradigm; soft -я and the archaic
-    adjectival -ая/-яя are closed classes, as are masculine names in -а/-я.
-    When an oblique form is explained by both readings (Бехті -> Бехта/Бехтя),
-    the productive one is the overwhelmingly likely nominative.
+
+def _ending_rarity(candidate, gender, observed=""):
+    """Penalty for nominative shapes that are rare in real Ukrainian surnames.
+
+    When one oblique form is explained by several nominatives, corpus frequency
+    decides. Feminine: hard-stem -а is the productive paradigm; soft -я and the
+    archaic adjectival -ая/-яя are closed classes (Бехті -> Бехта over Бехтя),
+    except after -н- and doubled consonants, where soft stems are the norm
+    (Задорожня, Рілля).
+
+    Masculine, from most to least plausible:
+
+    - 0: consonant stems (Матвійчук, Щур, Гончар) and the huge productive
+      -енко/-єнко class (Кравченко), plus adjectival and other regulars;
+    - 1: other -ко after a consonant (Бойко, Сірко, Гришко) — real but a
+      smaller class, and crucially its bare-stem competitor (Бойк, Сірк) ends
+      in an un-Ukrainian consonant+к cluster, so -ко must outrank it;
+    - 2: fleeting-vowel -ок stems (Мазурок: "Бойка" is far more likely plain
+      Бойко than a fleeting-о Бойок);
+    - 3: masculine -а (Коцюба) — a real closed class, preferred over rarer
+      shapes when a joint case anchor (e.g. an accusative patronymic) already
+      vouches for the -а reading;
+    - 4: -о outside -(consonant)ко (Джулико, Щуро, Гуцало-type: a genitive
+      "Джулика" is far more likely the consonant stem Джулик than a rare -о
+      hypocoristic);
+    - 5: bare stems in consonant+к (Кравченк, Бойк), which real surnames
+      essentially never have;
+    - 6: masculine soft -я (closed class);
+    - 7: masculine -ькій/-ькой, impossible as a Ukrainian nominative
+      (velar-suffix adjectives are always hard: -ький; "Котляревській" is a
+      declined feminine form, not anyone's surname).
+
+    Context exceptions keyed on the observed oblique form:
+
+    - observed plain -і (not the -ові/-еві any masculine stem can take):
+      masculine -а becomes the *preferred* reading and -я a close second —
+      dative/locative -і is the only form the -а/-я paradigm has there
+      ("Тичині" must come from Тичина-type stems), whereas consonant stems
+      normally take -ові/-у for persons;
+    - observed -ові/-еві/-єві: candidates in -ов/-ев/-єв are penalized,
+      because that observed shape is the ordinary dative/locative of *any*
+      masculine stem — "Шевченкові" is Шевченко's dative, not the surname
+      "Шевченков".
     """
+    doubled = len(candidate) > 2 and candidate[-2] == candidate[-3]
     if gender == FEMININE:
         if candidate.endswith(("ая", "яя")):
             return 2
-        if candidate.endswith("я") and not candidate.endswith("ня"):
-            return 1
-    else:
         if candidate.endswith("я"):
-            return 2
-        if candidate.endswith("а"):
+            if doubled:
+                return 0
+            if candidate.endswith("ня"):
+                return 0.25
+            if candidate[-2] in "аеєиіїоуюя":  # vowel + я (Крутуя) — not a stem
+                return 3
             return 1
+        if candidate.endswith("жна"):
+            return 0.5
+        return 0
+    forced_i = observed.endswith("і") and not observed.endswith("ві")
+    if candidate.endswith(("ькій", "ькой", "ьой")):
+        return 7
+    if candidate.endswith("я"):
+        if forced_i:
+            return 0 if doubled else 0.5
+        return 6
+    if candidate.endswith("о"):
+        if candidate.endswith(("енко", "єнко")):
+            return 0
+        if candidate.endswith("ко") and len(candidate) > 2 and candidate[-3] in _CONSONANTS:
+            return 1
+        return 4
+    if candidate.endswith("а"):
+        return 0 if forced_i else 3
+    if candidate.endswith(("ов", "ев", "єв")) and observed.endswith(("ові", "еві", "єві")):
+        return 3
+    if candidate.endswith(("к", "л")) and len(candidate) > 1 and candidate[-2] in _CONSONANTS:
+        # Final consonant+к/л clusters (Бойк, Кравченк, Павл): essentially
+        # never a real name (soft penalty, not a hard ban — Осмомисл exists).
+        return 5
+    if candidate.endswith("ок"):
+        return 2
     return 0
 
 
-def _rank_key(kind, gender, observed, explained, shared_case):
+def _rank_key(kind, gender, observed, explained, anchor_cases):
     known = _known_given_names()
 
     def key(candidate):
         cases = explained[candidate]
-        # The morphological priors are surname statistics; given names have
-        # their own distribution (soft -я names are common) and the dictionary
-        # signal instead.
+        # The morphological priors are surname statistics, but they carry over
+        # to given names as a fallback: dictionary names are protected by the
+        # dictionary bit ranked first, and undictionaried names (diminutives,
+        # rare or foreign names) follow surname-like shape frequencies.
         morphology = (
-            (_ending_rarity(candidate, gender), -_rule_priority(candidate, gender, kind))
-            if kind == "family_name"
-            else (0, 0)
+            (0, 0)
+            if kind == "patronymic_name"
+            else (
+                _ending_rarity(candidate, gender, observed.rsplit("-", 1)[-1]),
+                -_rule_priority(candidate, gender, kind),
+            )
         )
-        # Active inversion ranks above shared-case agreement: words no rule
+        # Active inversion ranks above anchor-case agreement: words no rule
         # matches are fixed points of the forward engine, so their identity
         # reading "explains" every case vacuously — it must not beat a real
         # inversion just because the input mixes grammatical cases.
         return (
-            0 if kind == "given_name" and known.get(candidate) == gender else 1,
+            # Hyphenated candidates (Анна-Марія) look up their last part.
+            0
+            if kind == "given_name"
+            and known.get(candidate.rsplit("-", 1)[-1]) == gender
+            else 1,
             0 if candidate != observed else 1,  # active inversion over identity
-            0 if shared_case in cases else 1,
+            0 if anchor_cases & cases else 1,
             *morphology,
             candidate,
         )
@@ -264,39 +372,51 @@ def resolve_nominatives(fields, gender, case=None):
     """Invert every field jointly; returns {kind: (best, alternatives)}.
 
     ``fields`` maps kind -> observed name (any letter case). All fields are
-    assumed to share one grammatical case; the case with active-inversion
-    support from the most fields (ties broken in CASES order) becomes the
-    ranking anchor, so unambiguous fields (patronymics) disambiguate the rest.
+    assumed to share one grammatical case, so each field is anchored by the
+    other fields: the cases with the most active-inversion support among the
+    *other* fields (all tied maxima, e.g. the genitive/accusative syncretism
+    of "Івановича") constrain the ambiguous field, letting unambiguous fields
+    (patronymics) disambiguate the rest. A field with no outside support —
+    including any single-field input — gets an empty anchor and is ranked on
+    morphology alone, not on an arbitrary case-order prior.
     """
     candidate_maps = {
         kind: field_candidates(name, gender, kind, case)
         for kind, name in fields.items()
     }
 
-    if case:
-        shared_case = case
-    else:
-        support = {}
-        for current_case in _SWEEP_CASES:
-            support[current_case] = sum(
-                any(
-                    candidate != name.lower() and current_case in cases
-                    for candidate, cases in candidate_maps[kind].items()
-                )
-                for kind, name in fields.items()
+    # Which fields actively invert in which case.
+    active = {
+        kind: {
+            current_case
+            for candidate, cases in candidate_maps[kind].items()
+            if candidate != name.lower()
+            for current_case in cases
+            if current_case != NOMINATIVE
+        }
+        for kind, name in fields.items()
+    }
+
+    def anchor_for(kind):
+        if case:
+            return frozenset({case})
+        support = {
+            current_case: sum(
+                current_case in active[other] for other in fields if other != kind
             )
-        shared_case = max(
-            _SWEEP_CASES, key=lambda c: (support[c], -_SWEEP_CASES.index(c))
-        )
-        if support[shared_case] == 0:
-            shared_case = NOMINATIVE
+            for current_case in _SWEEP_CASES
+        }
+        best = max(support.values())
+        if best == 0:
+            return frozenset()
+        return frozenset(c for c, n in support.items() if n == best)
 
     results = {}
     for kind, name in fields.items():
         observed = name.lower()
         explained = candidate_maps[kind]
         ranked = sorted(
-            explained, key=_rank_key(kind, gender, observed, explained, shared_case)
+            explained, key=_rank_key(kind, gender, observed, explained, anchor_for(kind))
         )
         restored = [_restore_case(name, candidate) for candidate in ranked]
         results[kind] = (restored[0], restored[1:])

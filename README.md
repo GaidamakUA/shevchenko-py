@@ -213,9 +213,12 @@ Behavior notes:
   and collides with nominative -о forms); pass `case="vocative"` explicitly.
 
 Measured on the upstream corpora: patronymics and military ranks invert at
-100% top-1; given names ≈96–97%, family names ≈76–81% top-1 (the gap is
-orthography-codified ambiguity — Верес/Вересов, Сашко/Сашок — reported via
-`alternatives`); military appointments 96.7% top-1 / 99.3% with alternatives.
+100% top-1; given names ≈99%, family names ≈93% top-1 (the remaining gap is
+orthography-codified ambiguity — Верес/Вересов, Сашко/Сашок, Тичин/Тичина —
+reported via `alternatives`); military appointments 96.7% top-1 / 99.3% with
+alternatives. When neither the patronymic nor an explicit `gender` decides,
+the given name is inverted against the bundled dictionary of 1,144 real names
+(«Івана» → Іван → masculine) before an error is raised.
 Linguistic grounding, sources, and design details:
 [docs/inverse-declension.md](docs/inverse-declension.md).
 
@@ -266,7 +269,7 @@ surname pays it once per process.
 
 ## Fidelity
 
-The suite (2,348 tests) covers:
+The suite (2,377 tests) covers:
 
 - **Forward declension** against the complete upstream corpora: every
   anthroponym test case, every military rank and appointment in all 7 cases,

@@ -70,19 +70,39 @@ brown-uk/nlp_uk repositories, tooleks/shevchenko-js source.
 
 Applied in order after candidate verification:
 
-1. **Joint case resolution**: all name fields of one input share a grammatical
-   case; patronymics invert uniquely, so they pin the case for ambiguous
-   fields (Оксані + Любомирівні → dative → Оксана, not Оксаня).
-2. **Given-name dictionary**: candidates that are among the 1,144 bundled real
-   names with matching gender outrank invented ones.
-3. **Active inversion over identity** (the word may already be nominative;
+1. **Given-name dictionary**: candidates that are among the 1,144 bundled real
+   names with matching gender outrank invented ones (hyphenated names look up
+   their final part). The same dictionary resolves gender when neither the
+   patronymic nor an explicit `gender=` decides («Івана» → Іван → masculine).
+2. **Active inversion over identity** (the word may already be nominative;
    that reading is kept as a candidate but ranked below a real inversion).
-4. **Surname morphology priors**: hard-stem -а over soft -я and archaic -ая
-   (productive vs closed classes); forward-rule priority (a candidate
-   explained by a specific alternation rule beats one explained by the
-   generic paradigm — Батозі → Батіг over Батога).
-5. **Phonotactic filter**: enumeration artifacts containing impossible
-   sequences (ьи, ьй, apostrophe before consonant) are discarded.
+3. **Joint case resolution**: all name fields of one input share a grammatical
+   case; each field is anchored by the cases best supported by the *other*
+   fields, so unambiguous patronymics pin the case for ambiguous fields
+   (Оксані + Любомирівні → dative → Оксана, not Оксаня; КОЦЮБУ +
+   Олександровича → accusative → КОЦЮБА, not the dative reading КОЦЮБ). A
+   field with no outside support — any single-field input — gets no anchor
+   and is ranked on morphology alone, never on an arbitrary case-order prior.
+4. **Surname morphology priors** (shape frequency in real Ukrainian names,
+   most→least plausible for masculine): consonant stems and -енко/-єнко;
+   -ко after a consonant (Бойко — its bare-stem competitor Бойк ends in an
+   impossible cluster); fleeting-vowel -ок (Мазурок); -а stems (Коцюба);
+   other -о (a genitive «Джулика» is far more likely Джулик than a rare -о
+   hypocoristic Джулико); bare consonant+к/л stems (Кравченк, Павл); soft -я;
+   -ькій/-ьой (impossible as nominatives). Two context exceptions: observed
+   plain -і prefers the -а/-я paradigm (Сковороді → Сковорода — dative -і is
+   that paradigm's only form there), and observed -ові/-еві penalizes -ов/-ев
+   candidates (Шевченкові is Шевченко's dative, not surname «Шевченков»).
+   For feminine: hard -а over soft -я (productive vs closed), except -ня and
+   doubled-consonant stems (Задорожня, Рілля) where soft is the norm. The
+   same priors serve as a fallback for out-of-dictionary given names.
+5. **Forward-rule priority** as the final morphological tiebreak (a candidate
+   explained by a lexically-restricted alternation rule beats one explained
+   by the generic paradigm — Батозі → Батіг over Батога).
+6. **Phonotactic filter**: enumeration artifacts containing impossible
+   sequences (ьи, ьй, vowel+ь, consonant+й outside -йо-, apostrophe before a
+   consonant) are discarded before ranking — «ГАЙДАЯ» can only yield ГАЙДАЙ,
+   never «ГАЙДАЬ».
 
 For military phrases: only leading adjectives and the first head noun invert;
 words after the head are genitive attributes and stay as written. Exceptions,
@@ -92,25 +112,27 @@ its own head (заступник командира — навідник-опе�
 parentheticals are appositions and decline with the head (пілот (оператор)),
 and a segment-final adjective agrees with the head (диспетчер поїзний).
 
-## Measured accuracy (upstream corpora, 2026-07-18)
+## Measured accuracy (upstream corpora, 2026-07-19)
 
 | Input | top-1 | truth in top-1 ∪ alternatives |
 |---|---|---|
 | Patronymics (any case) | **100%** | 100% |
-| Given names (case unknown, joint) | 96.0% | **100%** |
-| Given names (case known) | 97.5% | **100%** |
-| Family names (case unknown, joint) | 76.1% | **100%** |
-| Family names (case known) | 80.9% | **100%** |
+| Given names (case unknown, joint) | 99.2% | **100%** |
+| Given names (case known, single field) | 99.2% | **100%** |
+| Family names (case unknown, joint) | 92.7% | **100%** |
+| Family names (case known, single field) | 92.8% | **100%** |
 | Military ranks (all 225 forms) | **100%** | 100% |
 | Military appointments (4,615 forms) | 96.7% | 99.3% |
 | Gender from oblique patronymic | 99.5% | — |
 
 The 100% recall rows are the design guarantee: rule inversion is exhaustive
 over what the forward engine can produce, so the truth cannot be lost — only
-outranked by an equally valid reading. The family-name top-1 gap is dominated
-by irreducible collisions codified in the orthography itself (Верес/Вересов,
-Сірк/Сірко, Сашко/Сашок, -а/-я pairs); resolving those further requires
-frequency data (e.g. VESUM or census surname lists), not better rules.
+outranked by an equally valid reading. The remaining family-name top-1 gap is
+dominated by irreducible homograph pairs where both readings are real
+surnames (Гончар/Гончаров from «Гончарові», Тичин/Тичина from «Тичині»,
+Гмиря/Гмира, Сашко/Сашок, russian-style Толстой vs Ukrainian Толстий);
+resolving those further requires frequency data (e.g. VESUM or census surname
+lists), not better rules.
 
 ## Known limitations
 

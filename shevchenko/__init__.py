@@ -60,7 +60,7 @@ __all__ = [
     "VOCATIVE",
 ]
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 
 class InputValidationError(ValueError):
@@ -197,9 +197,10 @@ def to_nominative(input=None, case=None, **kwargs):
       returned value or listed there.
 
     ``gender`` may be passed explicitly; otherwise it is derived from the
-    patronymic (whose suffix survives all cases), and as a last resort both
-    genders are tried — if they disagree, :class:`InputValidationError` asks
-    for an explicit gender.
+    patronymic (whose suffix survives all cases), then from the given name via
+    the bundled dictionary of real names ("Івана" -> Іван -> masculine), and
+    as a last resort both genders are tried — if they disagree,
+    :class:`InputValidationError` asks for an explicit gender.
     """
     if case is not None and case not in CASES:
         raise InputValidationError(f'The "case" parameter must be one of {CASES}.')
@@ -215,6 +216,8 @@ def to_nominative(input=None, case=None, **kwargs):
     if name_fields:
         if gender is None and "patronymic_name" in name_fields:
             gender = _inverse.detect_gender_any_case(name_fields["patronymic_name"])
+        if gender is None and "given_name" in name_fields:
+            gender = _inverse.detect_gender_from_given(name_fields["given_name"], case)
         if gender is None:
             attempts = {
                 g: _inverse.resolve_nominatives(name_fields, g, case) for g in GENDERS

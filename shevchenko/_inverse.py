@@ -174,13 +174,29 @@ def detect_gender_any_case(patronymic_name):
     return None
 
 
-def _rule_priority(candidate, gender, kind):
-    """Priority of the forward rule that would decline this candidate.
+# Forward-rule priority orders which pattern the *forward* engine tries
+# first on a known real word, so it generally doubles as a specificity prior
+# for ranking inverse candidates (e.g. the і↔о vowel alternation of "Батіг"
+# outranks the generic consonant paradigm of a hypothetical "Батог"). But a
+# few rules break that correlation: they are narrow, rare surname patterns
+# that happen to produce the same case ending as the generic consonant-stem
+# fallback, so their forward priority (needed so real words with these
+# endings decline correctly) overstates their plausibility as an *invented*
+# nominative. "-ьо$"/"-йо$" cover a rare Carpathian hypocoristic pattern
+# (Кузьо, Іваньо) and "-ле$" a single compound lexeme (Перекотиполе); all
+# three otherwise outrank "-ь$", the ordinary soft-stem masculine surname
+# paradigm (Кисіль, Кошель, Хміль) that is far more common in practice. "-й$"
+# ties "-ь$" on priority, and their alphabetical tiebreak (й < ь) then favors
+# the rarer bare-й ending over the common soft-sign one. Demoting these for
+# ranking only (not forward declension) fixes "Валя" -> "Валь" over "Валйо"/
+# "Валй"/"Вале" and improves overall family-name top-1 accuracy against the
+# test corpus (no regression measured for given/patronymic names).
+_INVERSE_PRIORITY_OVERRIDE = {"ьо$": 0, "йо$": 0, "ле$": 0, "й$": 0.5}
 
-    Higher priority means a more specific morphological reading (e.g. the
-    і↔о vowel alternation of "Батіг" over the generic consonant paradigm of a
-    hypothetical "Батог") — the forward rule table doubles as a specificity
-    prior for ranking inverse candidates.
+
+def _rule_priority(candidate, gender, kind):
+    """Priority of the forward rule that would decline this candidate, as an
+    inverse-ranking plausibility prior (see ``_INVERSE_PRIORITY_OVERRIDE``).
     """
     part = candidate.rsplit("-", 1)[-1]
     if kind == "family_name":
@@ -190,7 +206,9 @@ def _rule_priority(candidate, gender, kind):
         rule = find_rule(part, gender, None, "patronymicName", strict=True)
     else:
         rule = find_rule(part, gender, None, "givenName")
-    return rule["priority"] if rule else -1
+    if rule is None:
+        return -1
+    return _INVERSE_PRIORITY_OVERRIDE.get(rule["pattern"]["find"], rule["priority"])
 
 
 def _ending_rarity(candidate, gender):

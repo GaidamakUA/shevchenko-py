@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shevchenko-py"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Zero-dependency Ukrainian declension of personal names, military ranks, and appointments (port of shevchenko-js). Import name: shevchenko."
 readme = "README.md"
 license = { text = "MIT" }
@@ -27,6 +27,9 @@ Upstream = "https://github.com/tooleks/shevchenko-js"
 
 [tool.setuptools]
 packages = ["shevchenko"]
+
+[tool.setuptools.dynamic]
+version = { attr = "shevchenko.__version__" }
 
 [tool.setuptools.package-data]
 shevchenko = ["data/*.json", "data/*.bin"]

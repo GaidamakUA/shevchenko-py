@@ -232,13 +232,15 @@ def test_vowel_stem_yields_yot_not_soft_sign(observed, expected):
 
 def test_no_orthographically_impossible_candidates():
     # Neither the primary nor any alternative may contain sequences that
-    # cannot occur in Ukrainian: vowel+ь, ьи/ьй, or consonant+й outside -йо-.
+    # cannot occur in Ukrainian: vowel+ь, ьи/ьь, ьй outside -ьйо- (мільйон),
+    # consonant+й outside -рйо- (курйоз), or a word-final -оок/-ьк cluster.
     import re
 
     impossible = re.compile(
-        "[аеєиіїоуюя]ь|ь[иьй]|[бвгґджзклмнпрстфхцчшщ]й(?!о)", re.IGNORECASE
+        "[аеєиіїоуюя]ь|ь[иь]|ьй(?!о)|[бвгґджзклмнпстфхцчшщ]й|рй(?!о)|оок$|ьк$",
+        re.IGNORECASE,
     )
-    for observed in ["ГАЙДАЯ", "ВАЛЯ", "БАБІЯ", "Йоя", "Кисіля"]:
+    for observed in ["ГАЙДАЯ", "ВАЛЯ", "БАБІЯ", "Йоя", "Кисіля", "ЛЕВЕНЕЦЯ", "ШЕПІТЬКА", "ПРОРОКА"]:
         result = to_nominative(family_name=observed, gender="masculine")
         for value in [result["family_name"], *result.get("alternatives", {}).get("family_name", [])]:
             if value.lower() == observed.lower():
@@ -347,3 +349,43 @@ def test_gender_resolved_from_given_name_dictionary():
 def test_hyphenated_given_name_uses_dictionary_per_part():
     result = to_nominative(given_name="Анни-Марії", gender="feminine")
     assert result["given_name"] == "Анна-Марія"
+
+
+# Regression: -ька genitive stripped to an impossible final -ьк cluster
+# (ШЕПІТЬКА -> ШЕПІТЬК); the -ько reading is the real -ко class.
+@pytest.mark.parametrize(
+    "observed, expected",
+    [
+        ("ШЕПІТЬКА", "ШЕПІТЬКО"),
+        ("ПРИХОДЬКА", "ПРИХОДЬКО"),
+        ("РЕДЬКА", "РЕДЬКО"),
+        ("ШЕЛУДЬКА", "ШЕЛУДЬКО"),
+    ],
+)
+def test_soft_sign_ko_class(observed, expected):
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+def test_variant_paradigm_candidates_recovered():
+    # The forward engine's first-choice rule cannot round-trip these (fleeting
+    # rules or the adjective classifier pick another paradigm), so they are
+    # verified under any applicable rule and ranked below standard round-trips:
+    # ПРОРОКА would otherwise yield the metathesized ПРОРООК, ЗАВГОРОДНІЯ the
+    # impossible ЗАВГОРОДНІЙО, ЛЕВЕНЕЦЯ the impossible ЛЕВЕНЕЦЙ(О).
+    assert to_nominative(family_name="ПРОРОКА", gender="masculine")["family_name"] == "ПРОРОК"
+    assert (
+        to_nominative(family_name="ЗАВГОРОДНІЯ", gender="masculine")["family_name"]
+        == "ЗАВГОРОДНІЙ"
+    )
+    assert (
+        to_nominative(family_name="ЛЕВЕНЕЦЯ", gender="masculine")["family_name"]
+        == "ЛЕВЕНЕЦЬ"
+    )
+
+
+def test_variant_paradigm_does_not_beat_standard_reading():
+    # "Тую" is the ordinary accusative of Туя; the archaic-adjectival variant
+    # reading (Тая -> acc Тую) must stay an alternative.
+    result = to_nominative(family_name="Тую", gender="feminine")
+    assert result["family_name"] == "Туя"

@@ -10,12 +10,24 @@ in which every claim was adversarially verified against primary sources
 The inverter never guesses: candidates are **generated** by mechanically
 undoing the replace/append commands of the 99 forward declension rules, then
 **verified** by declining each candidate forward through the real engine and
-comparing with the observed word. Every returned nominative therefore
-round-trips exactly: `in_case(case, to_nominative(x)) == x` for the explaining
-case. The forward engine acts as the oracle; the research confirmed this
+comparing with the observed word, so a returned nominative round-trips
+exactly: `in_case(case, to_nominative(x)) == x` for the explaining case. The
+forward engine acts as the oracle; the research confirmed this
 generate-and-validate architecture is the only sound one, since shevchenko-js
 (and this port) expose no inverse and the alternations are not phonologically
 invertible.
+
+One deliberate relaxation: real documents sometimes decline a surname under a
+**variant paradigm** — noun-style «Завгороднія» for the adjective surname
+Завгородній, non-dropped «Левенеця» for Левенець (standard Левенця), plain
+«Пророка» where the fleeting-о rule would produce Прорка. Family-name
+candidates that round-trip only under another *applicable* forward rule (not
+the engine's first choice) are therefore also admitted, ranked below standard
+round-trips of equal shape plausibility. Without this, the truth would be
+unreachable and an orthographically impossible artifact («ПРОРООК»,
+«ЗАВГОРОДНІЙО») would win. (The Пророк→Прорка forward misfire itself is an
+upstream rule gap worth reporting: the fleeting-о drop is lexical, and
+пророк/урок-type stems keep their -о-.)
 
 Ambiguity is structural, not a defect: distinct nominatives can share an
 oblique form. Ranking is deterministic; the true nominative is always either
@@ -96,13 +108,21 @@ Applied in order after candidate verification:
    For feminine: hard -а over soft -я (productive vs closed), except -ня and
    doubled-consonant stems (Задорожня, Рілля) where soft is the norm. The
    same priors serve as a fallback for out-of-dictionary given names.
-5. **Forward-rule priority** as the final morphological tiebreak (a candidate
+5. **Standard over variant paradigm**: candidates that round-trip through the
+   engine's own rule choice outrank variant-paradigm readings of equal shape
+   plausibility («Тую» → Туя, with the archaic-adjectival reading Тая kept
+   as an alternative), but shape wins first (Завгородній, variant, beats the
+   impossible Завгороднійо, standard).
+6. **Forward-rule priority** as the final morphological tiebreak (a candidate
    explained by a lexically-restricted alternation rule beats one explained
    by the generic paradigm — Батозі → Батіг over Батога).
-6. **Phonotactic filter**: enumeration artifacts containing impossible
-   sequences (ьи, ьй, vowel+ь, consonant+й outside -йо-, apostrophe before a
-   consonant) are discarded before ranking — «ГАЙДАЯ» can only yield ГАЙДАЙ,
-   never «ГАЙДАЬ».
+7. **Phonotactic filter**: enumeration artifacts containing impossible
+   sequences (ьи, vowel+ь, ьй outside -ьйо- (мільйон), consonant+й outside
+   -рйо- (курйоз), word-final -оок and -ьк, apostrophe before a consonant)
+   are discarded before ranking — «ГАЙДАЯ» can only yield ГАЙДАЙ, never
+   «ГАЙДАЬ»; «ШЕПІТЬКА» can never yield «ШЕПІТЬК». Final consonant+к in
+   general is *not* banned (Марк, Кларк) — implausible clusters there are
+   handled by the shape priors instead.
 
 For military phrases: only leading adjectives and the first head noun invert;
 words after the head are genitive attributes and stay as written. Exceptions,

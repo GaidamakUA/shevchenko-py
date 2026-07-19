@@ -104,9 +104,13 @@ Applied in order after candidate verification:
    case; each field is anchored by the cases best supported by the *other*
    fields, so unambiguous patronymics pin the case for ambiguous fields
    (Оксані + Любомирівні → dative → Оксана, not Оксаня; КОЦЮБУ +
-   Олександровича → accusative → КОЦЮБА, not the dative reading КОЦЮБ). A
-   field with no outside support — any single-field input — gets no anchor
-   and is ranked on morphology alone, never on an arbitrary case-order prior.
+   Олександровича → accusative → КОЦЮБА, not the dative reading КОЦЮБ).
+   When no field carries an oblique reading but some field can *only* be
+   nominative (Іванович), the shared case is pinned to nominative, so an
+   already-nominative row stays untouched («КОЦЮБА Іван Іванович» keeps
+   КОЦЮБА rather than reading it as the genitive of КОЦЮБ). A field with no
+   outside support — any single-field input — gets no anchor and is ranked
+   on morphology alone, never on an arbitrary case-order prior.
 4. **Surname morphology priors** (shape frequency in real Ukrainian names,
    most→least plausible for masculine): consonant stems and -енко/-єнко;
    -ко after a consonant (Бойко — its bare-stem competitor Бойк ends in an
@@ -134,12 +138,14 @@ Applied in order after candidate verification:
 7. **Phonotactic filter**: enumeration artifacts containing impossible
    sequences (ьи, vowel+ь, ь+hard vowel (ьа/ьу/ье — real words spell these
    ья/ью/ьє), ьй outside -ьйо- (мільйон), consonant+й outside -йо- clusters
-   (labial+йо as in Соловйов/Воробйов, рйо as in курйоз), word-final -оок
-   and -ьк, apostrophe before a consonant) are discarded before ranking —
-   «ГАЙДАЯ» can only yield ГАЙДАЙ, never «ГАЙДАЬ»; «ШЕПІТЬКА» can never
-   yield «ШЕПІТЬК»; «Задорожньою» can never yield «Задорожньа». Final
-   consonant+к in general is *not* banned (Марк, Кларк) — implausible
-   clusters there are handled by the shape priors instead.
+   (labial+йо as in Соловйов/Воробйов, рйо as in курйоз), word-final -ьк,
+   apostrophe before a consonant) are discarded before ranking — «ГАЙДАЯ»
+   can only yield ГАЙДАЙ, never «ГАЙДАЬ»; «ШЕПІТЬКА» can never yield
+   «ШЕПІТЬК»; «Задорожньою» can never yield «Задорожньа». Final consonant+к
+   in general is *not* banned (Марк, Кларк), and neither is word-final -оок:
+   usually a fleeting-о artifact («пророок»), it is real in compound names
+   (Синьоок), so the shape priors demote it instead — recall is never
+   sacrificed for shapes real names can have.
 
 For military phrases: only leading adjectives and the first head noun invert;
 words after the head are genitive attributes and stay as written. Exceptions,

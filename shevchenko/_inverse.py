@@ -63,9 +63,12 @@ _SIGMA = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'"
 # spelling is standard orthography, no apostrophe), after р (курйоз,
 # серйозний) and after ь (мільйон, батальйон); every other consonant would
 # take ьо instead, and no consonant+й cluster occurs before other vowels or
-# finally. Word-final -оок (a fleeting-о inserted after an existing о:
-# "пророок") and -ьк ("Шепітьк") never occur either — but final consonant+к
-# in general is NOT banned (Марк, Кларк).
+# finally. Word-final -ьк ("Шепітьк") never occurs either — but final
+# consonant+к in general is NOT banned (Марк, Кларк), and word-final -оок,
+# though usually a fleeting-о artifact ("пророок"), is rare-but-real in
+# compound names (Синьоок, Чорноок), so it is handled by the shape priors
+# in _ending_rarity instead — recall must never be sacrificed for shapes
+# that real names can have.
 _PHONOTACTIC_BAN = re.compile(
     # ь + а/у/е is spelled ья/ью/ьє when real (мільярд, коньяк, Нью).
     "ь[иьауе]"
@@ -74,7 +77,6 @@ _PHONOTACTIC_BAN = re.compile(
     "|[аеєиіїоуюя]ь"
     "|[гґджзклнстхцчшщ]й"
     "|[бвмпфр]й(?!о)"
-    "|оок$"
     "|ьк$"
 )
 
@@ -334,7 +336,8 @@ def _ending_rarity(candidate, gender, observed=""):
       "Джулика" is far more likely the consonant stem Джулик than a rare -о
       hypocoristic);
     - 5: bare stems in consonant+к (Кравченк, Бойк), which real surnames
-      essentially never have;
+      essentially never have, and -оок (usually a fleeting-о artifact like
+      "пророок", real only in compounds like Синьоок);
     - 6: masculine soft -я (closed class);
     - 7: masculine -ькій/-ькой, impossible as a Ukrainian nominative
       (velar-suffix adjectives are always hard: -ький; "Котляревській" is a
@@ -387,6 +390,11 @@ def _ending_rarity(candidate, gender, observed=""):
     if candidate.endswith(("к", "л")) and len(candidate) > 1 and candidate[-2] in _CONSONANTS:
         # Final consonant+к/л clusters (Бойк, Кравченк, Павл): essentially
         # never a real name (soft penalty, not a hard ban — Осмомисл exists).
+        return 5
+    if candidate.endswith("оок"):
+        # Usually a fleeting-о enumeration artifact ("пророок"), but real in
+        # compound names (Синьоок) — penalized like bare consonant+к, never
+        # banned, so recall survives.
         return 5
     if candidate.endswith("ок"):
         return 2
@@ -533,9 +541,20 @@ def resolve_nominatives(fields, gender, case=None):
             for current_case in _SWEEP_CASES
         }
         best = max(support.values())
-        if best == 0:
-            return frozenset()
-        return frozenset(c for c, n in support.items() if n == best)
+        if best:
+            return frozenset(c for c, n in support.items() if n == best)
+        # No oblique reading anywhere else. If some other field can ONLY be
+        # nominative ("Іванович", "Тарас" — nothing explains them in any
+        # oblique case), the shared case is nominative itself, so this
+        # field's nominative reading must not lose to a spurious inversion:
+        # "КОЦЮБА Іван Іванович" stays КОЦЮБА, though a lone "КОЦЮБА" still
+        # reads as the genitive of КОЦЮБ.
+        for other in fields:
+            if other != kind and all(
+                cases == {NOMINATIVE} for cases in candidate_maps[other].values()
+            ):
+                return frozenset({NOMINATIVE})
+        return frozenset()
 
     results = {}
     for kind, name in fields.items():

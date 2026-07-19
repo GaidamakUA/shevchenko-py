@@ -234,12 +234,14 @@ def test_no_orthographically_impossible_candidates():
     # Neither the primary nor any alternative may contain sequences that
     # cannot occur in Ukrainian: vowel+ь, ьи/ьь, ь+hard vowel (ьа/ьу/ье —
     # spelled ья/ью/ьє when real), ьй outside -ьйо- (мільйон), consonant+й
-    # outside -йо- clusters (Соловйов, курйоз), or a word-final -оок/-ьк.
+    # outside -йо- clusters (Соловйов, курйоз), or a word-final -ьк.
+    # (Word-final -оок is NOT here: Синьоок is a real name — it is demoted
+    # by the shape priors instead.)
     import re
 
     impossible = re.compile(
         "[аеєиіїоуюя]ь|ь[иьауе]|ьй(?!о)|[гґджзклнстхцчшщ]й|[бвмпфр]й(?!о)"
-        "|оок$|ьк$",
+        "|ьк$",
         re.IGNORECASE,
     )
     for observed in ["ГАЙДАЯ", "ВАЛЯ", "БАБІЯ", "Йоя", "Кисіля", "ЛЕВЕНЕЦЯ", "ШЕПІТЬКА", "ПРОРОКА", "Задорожньою", "СОЛОВЙОВА"]:
@@ -478,6 +480,49 @@ def test_feminine_soft_adjectival_ablative(observed, expected):
     # -ньою ablatives must not yield the impossible ь+а primary "Задорожньа".
     result = to_nominative(family_name=observed, gender="feminine")
     assert result["family_name"] == expected
+
+
+def test_nominative_rows_are_stable():
+    # The corpus accuracy sweep covers only oblique rows, which left
+    # already-nominative triples a blind spot in every release up to 0.5:
+    # "КОЦЮБА Іван Іванович" came back as КОЦЮБ and СКОВОРОДА as СКОВОРІД.
+    # A field that can only be nominative (Іванович — no rule explains it
+    # in any oblique case) pins the shared case to nominative.
+    for item in NAMES:
+        nominative = item["grammaticalCases"]["nominative"]
+        observed = {
+            field: nominative[key]
+            for field, key in FIELDS.items()
+            if nominative.get(key)
+        }
+        if not observed:
+            continue
+        result = to_nominative(observed, gender=item["gender"])
+        for field, value in observed.items():
+            assert result[field] == value, (value, result[field])
+
+
+@pytest.mark.parametrize("family", ["КОЦЮБА", "ГМИРЯ", "СКОВОРОДА", "МАЙБОРОДА"])
+def test_nominative_row_masc_a_stem_family(family):
+    result = to_nominative(
+        family_name=family, given_name="Іван", patronymic_name="Іванович"
+    )
+    assert result["family_name"] == family
+    assert result["given_name"] == "Іван"
+
+
+def test_rare_compound_ook_name_recoverable():
+    # Синьоок is a real compound given name, so the -оок shape is demoted by
+    # the priors, never banned: recall survives and the dictionary makes it
+    # top-1 — while ПРОРОКА still avoids the fleeting-о artifact ПРОРООК.
+    result = to_nominative(given_name="Синьока", gender="masculine", case="genitive")
+    assert result["given_name"] == "Синьоок"
+    result = to_nominative(family_name="ПРОРОКА", gender="masculine")
+    assert result["family_name"] == "ПРОРОК"
+    assert "ПРОРООК" not in [
+        result["family_name"],
+        *result.get("alternatives", {}).get("family_name", [])[:1],
+    ]
 
 
 def test_oblique_shaped_identity_loses_to_standard_inversion():

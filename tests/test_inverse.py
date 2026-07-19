@@ -232,15 +232,17 @@ def test_vowel_stem_yields_yot_not_soft_sign(observed, expected):
 
 def test_no_orthographically_impossible_candidates():
     # Neither the primary nor any alternative may contain sequences that
-    # cannot occur in Ukrainian: vowel+ь, ьи/ьь, ьй outside -ьйо- (мільйон),
-    # consonant+й outside -рйо- (курйоз), or a word-final -оок/-ьк cluster.
+    # cannot occur in Ukrainian: vowel+ь, ьи/ьь, ь+hard vowel (ьа/ьу/ье —
+    # spelled ья/ью/ьє when real), ьй outside -ьйо- (мільйон), consonant+й
+    # outside -йо- clusters (Соловйов, курйоз), or a word-final -оок/-ьк.
     import re
 
     impossible = re.compile(
-        "[аеєиіїоуюя]ь|ь[иь]|ьй(?!о)|[бвгґджзклмнпстфхцчшщ]й|рй(?!о)|оок$|ьк$",
+        "[аеєиіїоуюя]ь|ь[иьауе]|ьй(?!о)|[гґджзклнстхцчшщ]й|[бвмпфр]й(?!о)"
+        "|оок$|ьк$",
         re.IGNORECASE,
     )
-    for observed in ["ГАЙДАЯ", "ВАЛЯ", "БАБІЯ", "Йоя", "Кисіля", "ЛЕВЕНЕЦЯ", "ШЕПІТЬКА", "ПРОРОКА"]:
+    for observed in ["ГАЙДАЯ", "ВАЛЯ", "БАБІЯ", "Йоя", "Кисіля", "ЛЕВЕНЕЦЯ", "ШЕПІТЬКА", "ПРОРОКА", "Задорожньою", "СОЛОВЙОВА"]:
         result = to_nominative(family_name=observed, gender="masculine")
         for value in [result["family_name"], *result.get("alternatives", {}).get("family_name", [])]:
             if value.lower() == observed.lower():
@@ -389,3 +391,109 @@ def test_variant_paradigm_does_not_beat_standard_reading():
     # reading (Тая -> acc Тую) must stay an alternative.
     result = to_nominative(family_name="Тую", gender="feminine")
     assert result["family_name"] == "Туя"
+
+
+@pytest.mark.parametrize(
+    "observed,expected",
+    [
+        ("СОЛОВЙОВА", "СОЛОВЙОВ"),
+        ("ВОРОБЙОВА", "ВОРОБЙОВ"),
+        ("ВЕРЕМЙОВА", "ВЕРЕМЙОВ"),
+        ("КРАВЦОВА", "КРАВЦОВ"),
+    ],
+)
+def test_labial_yo_stems_invert(observed, expected):
+    # 0.5.0 regression: the consonant+й phonotactic ban wrongly covered the
+    # standard labial+йо orthography (Соловйов, Воробйов, Муравйов), so these
+    # surnames stopped inverting entirely — with an empty alternatives list,
+    # a recall violation, not just a ranking miss.
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+def test_labial_yo_joint_input():
+    result = to_nominative(
+        family_name="СОЛОВЙОВА", given_name="Олега", patronymic_name="Едуардовича"
+    )
+    assert result["family_name"] == "СОЛОВЙОВ"
+    assert result["given_name"] == "Олег"
+    assert result["gender"] == "masculine"
+
+
+@pytest.mark.parametrize("observed", ["КІМ", "АРАБАДЖИ"])
+def test_indeclinable_foreign_surname_not_reinvented(observed):
+    # 0.5.0 regression: a variant-paradigm reading must never displace a
+    # plausible identity — КІМ was returned as the invented ablative stem
+    # "КІЙ" and АРАБАДЖИ as "АРАБАДЖА", fabricating different surnames.
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == observed
+
+
+def test_feminine_consonant_surname_indeclinable():
+    # 0.5.0 regression: feminine consonant-final surnames are indeclinable;
+    # ПАТРАТІЙ must not become the invented adjectival reading Патрата(я).
+    result = to_nominative(
+        family_name="ПАТРАТІЙ", given_name="Олександру", patronymic_name="Сергіївну"
+    )
+    assert result["family_name"] == "ПАТРАТІЙ"
+    assert result["gender"] == "feminine"
+    single = to_nominative(family_name="ПАТРАТІЙ", gender="feminine")
+    assert single["family_name"] == "ПАТРАТІЙ"
+
+
+def test_feminine_ii_that_is_a_declined_form_still_inverts():
+    # The counterweight to ПАТРАТІЙ: a feminine -ій that is the ordinary
+    # dative/locative of a real -ня surname must keep inverting.
+    result = to_nominative(family_name="Задорожній", gender="feminine")
+    assert result["family_name"] == "Задорожня"
+
+
+@pytest.mark.parametrize(
+    "observed,expected",
+    [
+        ("КУХАРА", "КУХАР"),
+        ("КІТА", "КІТ"),
+        ("КОБЗАРА", "КОБЗАР"),
+        ("СВІРІДА", "СВІРІД"),
+        ("БЕНЗАРА", "БЕНЗАР"),
+        ("ПІТЕРА", "ПІТЕР"),
+    ],
+)
+def test_consonant_stem_genitive_over_o_hypocoristic(observed, expected):
+    # The residual spurious -О class fixed in 0.5.0 must stay fixed.
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+@pytest.mark.parametrize(
+    "observed,expected",
+    [
+        ("Задорожньою", "Задорожня"),
+        ("Синьою", "Синя"),
+        ("Житньою", "Житня"),
+        ("Самотньою", "Самотня"),
+    ],
+)
+def test_feminine_soft_adjectival_ablative(observed, expected):
+    # -ньою ablatives must not yield the impossible ь+а primary "Задорожньа".
+    result = to_nominative(family_name=observed, gender="feminine")
+    assert result["family_name"] == expected
+
+
+def test_oblique_shaped_identity_loses_to_standard_inversion():
+    # The observed ending itself is evidence: -ю/-ою/-ею and -и/-і/-ї words
+    # are read as oblique forms even when the engine treats the identity as
+    # an indeclinable fixed point.
+    for observed, expected, gender in [
+        ("Сковороди", "Сковорода", "masculine"),
+        ("Франком", "Франко", "masculine"),
+        ("ГУРЄЄВУ", "ГУРЄЄВА", "feminine"),
+    ]:
+        result = to_nominative(family_name=observed, gender=gender)
+        assert result["family_name"] == expected, observed
+    # The identity must never win these; among active readings the joint
+    # anchor decides (single-field Гмирю legitimately prefers the soft stem
+    # Гмирь, like ВАЛЯ -> ВАЛЬ).
+    for observed, case in [("Гмирю", "accusative"), ("Гмирею", "ablative")]:
+        result = to_nominative(family_name=observed, gender="masculine", case=case)
+        assert result["family_name"] == "Гмиря", observed

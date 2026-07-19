@@ -15,15 +15,20 @@ both "Сірк" and "Сірко"), so ranking applies deterministic priors:
 
 1. given-name candidates found in the bundled dictionary of real names
    (with matching gender) outrank invented ones;
-2. candidates that actively invert outrank the identity reading
-   (word already nominative / indeclinable), which is always listed too;
-3. all name fields of one input share a grammatical case, and patronymics
+2. all name fields of one input share a grammatical case, and patronymics
    invert unambiguously, so each field is anchored by the cases the *other*
    fields support best (a field with no outside support gets no anchor);
-4. morphological shape priors over nominative endings (see
-   ``_ending_rarity``), then forward-rule priority, break remaining ties;
+3. morphological shape priors over nominative endings (see
+   ``_ending_rarity``), plus a penalty on the identity reading when the
+   observed word itself is oblique-shaped (-у/-ю strongly, -и/-і/-ї
+   moderately, feminine -ій weakly — see ``_rank_key``): «Сковороди»
+   becomes Сковорода while the indeclinable АРАБАДЖИ stays as observed;
+4. at equal penalized shape: standard round-trips beat the identity
+   reading, which beats variant-paradigm readings; forward-rule priority
+   breaks remaining ties. Patronymics always prefer an active inversion —
+   real patronymics always decline;
 5. candidates containing orthographically impossible sequences (vowel+ь,
-   consonant+й outside -йо-) are discarded outright.
+   ь+hard vowel, consonant+й outside -йо-) are discarded outright.
 """
 
 import json
@@ -53,18 +58,22 @@ _SIGMA = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'"
 # (e.g. "зовнішньий", "гайдаь", "валй", "левенецйо") are artifacts of group
 # enumeration, never real words. Note ья/ью/ьє/ьо are legal (Третьяков, Нью),
 # as is apostrophe + я/ю/є/ї. The soft sign only ever softens a preceding
-# consonant, so vowel + ь is impossible. й after a consonant occurs only in
-# the clusters рйо (курйоз, серйозний) and ьйо (мільйон, батальйон) — every
-# other consonant would take ьо instead. Word-final -оок (a fleeting-о
-# inserted after an existing о: "пророок") and -ьк ("Шепітьк") never occur
-# either — but final consonant+к in general is NOT banned (Марк, Кларк).
+# consonant, so vowel + ь is impossible. й after a consonant occurs only
+# before о: after labials (Соловйов, Воробйов, Муравйов — the labial+йо
+# spelling is standard orthography, no apostrophe), after р (курйоз,
+# серйозний) and after ь (мільйон, батальйон); every other consonant would
+# take ьо instead, and no consonant+й cluster occurs before other vowels or
+# finally. Word-final -оок (a fleeting-о inserted after an existing о:
+# "пророок") and -ьк ("Шепітьк") never occur either — but final consonant+к
+# in general is NOT banned (Марк, Кларк).
 _PHONOTACTIC_BAN = re.compile(
-    "ь[иь]"
+    # ь + а/у/е is spelled ья/ью/ьє when real (мільярд, коньяк, Нью).
+    "ь[иьауе]"
     "|ьй(?!о)"
     "|['][бвгґджзклмнпрстфхцчшщьйаоуиіе]"
     "|[аеєиіїоуюя]ь"
-    "|[бвгґджзклмнпстфхцчшщ]й"
-    "|рй(?!о)"
+    "|[гґджзклнстхцчшщ]й"
+    "|[бвмпфр]й(?!о)"
     "|оок$"
     "|ьк$"
 )
@@ -381,42 +390,100 @@ def _ending_rarity(candidate, gender, observed=""):
         return 5
     if candidate.endswith("ок"):
         return 2
+    if candidate.endswith(("ом", "ем", "єм")):
+        # Ablative-shaped: "Франком" is far more likely the ablative of
+        # Франко than a nominative, though Пахом/Гром-type names exist —
+        # small and soft, so a real -ом name still beats -о stems (rarity 4).
+        return 2
     return 0
 
 
 def _rank_key(kind, gender, observed, explained, anchor_cases, alternate_only):
     known = _known_given_names()
 
+    # How strongly the observed word's own ending says "this is an oblique
+    # form, not somebody's nominative". Charged against the identity reading
+    # (full) and against variant-paradigm readings (flat 1.5, see below) —
+    # never against a standard active inversion, which is positive evidence
+    # the word really is oblique.
+    #
+    # - -у/-ю (incl. -ою/-ею/-єю): the dative/accusative/ablative endings;
+    #   as a nominative this shape is vanishingly rare (Неру-type borrowings).
+    #   7 outranks every shape prior, so "Гмирю" becomes Гмиря (rarity 6)
+    #   rather than staying an "indeclinable" Гмирю.
+    # - -и/-і/-ї: genitive/dative/locative endings, but also real foreign
+    #   nominatives (Арабаджи, Верді). 4: enough for Сковороди -> Сковорода
+    #   (masc -а, rarity 3), while АРАБАДЖИ (identity, 0+4) still beats the
+    #   invented variant reading Арабаджа (3+1.5).
+    # - feminine -ій: usually the dative/locative of an -а/-я surname, but
+    #   consonant-final feminine surnames are legitimately indeclinable. 0.5
+    #   splits the real pair: Задорожній -> Задорожня (-ня prior 0.25 wins)
+    #   but ПАТРАТІЙ stays (its competitors Патратя/Патрата sit at >= 1).
+    observed_tail = observed.rsplit("-", 1)[-1]
+    if observed_tail[-1] in "ую":
+        oblique_shape = 7
+    elif observed_tail[-1] in "иії":
+        oblique_shape = 4
+    elif gender == FEMININE and observed_tail.endswith("ій"):
+        oblique_shape = 0.5
+    else:
+        oblique_shape = 0
+
     def key(candidate):
         cases = explained[candidate]
+        # Reading tier: standard active inversion (0), identity (1),
+        # variant-paradigm (2, see _explains_alternate). Compared only after
+        # penalized rarity, so an implausible-but-standard reading cannot
+        # displace a plausible one of another tier (Завгородній, variant,
+        # beats Завгороднійо, standard; identity Завгороднія loses on its
+        # rarity 6). At equal penalized rarity the tier decides both ways:
+        # "Годованчуку" still actively inverts to Годованчук (standard beats
+        # identity), while the indeclinable КІМ stays КІМ rather than
+        # becoming the variant ablative reading КІЙ — a variant paradigm is
+        # a recovery mechanism, never evidence against a plausible nominative
+        # that is already in front of us.
+        tier = (
+            1
+            if candidate == observed
+            else 2
+            if candidate in alternate_only
+            else 0
+        )
+        if tier == 1:
+            penalty = oblique_shape
+        elif tier == 2:
+            # Flat, not scaled: variant readings must stay usable as a
+            # recovery mechanism for oblique-shaped observations ("Пророкові"
+            # -> Пророк) yet lose to a plausible identity (АРАБАДЖИ).
+            penalty = 1.5 if oblique_shape else 0
+        else:
+            penalty = 0
         # The morphological priors are surname statistics, but they carry over
         # to given names as a fallback: dictionary names are protected by the
         # dictionary bit ranked first, and undictionaried names (diminutives,
         # rare or foreign names) follow surname-like shape frequencies.
-        # Variant-paradigm candidates (see _explains_alternate) yield to
-        # standard round-trips of equal shape plausibility, but shape wins
-        # first: Завгородній (variant, plausible) beats Завгороднійо
-        # (standard round-trip, impossible shape).
         morphology = (
-            (0, 0, 0)
+            (0, tier, 0)
             if kind == "patronymic_name"
             else (
-                _ending_rarity(candidate, gender, observed.rsplit("-", 1)[-1]),
-                1 if candidate in alternate_only else 0,
+                _ending_rarity(candidate, gender, observed_tail) + penalty,
+                tier,
                 -_rule_priority(candidate, gender, kind),
             )
         )
-        # Active inversion ranks above anchor-case agreement: words no rule
-        # matches are fixed points of the forward engine, so their identity
-        # reading "explains" every case vacuously — it must not beat a real
-        # inversion just because the input mixes grammatical cases.
         return (
             # Hyphenated candidates (Анна-Марія) look up their last part.
             0
             if kind == "given_name"
             and known.get(candidate.rsplit("-", 1)[-1]) == gender
             else 1,
-            0 if candidate != observed else 1,  # active inversion over identity
+            # Real patronymics always match a declension rule and always
+            # decline, so a fixed-point identity reading ("Любомирівну"
+            # matches no rule and vacuously explains every case) must never
+            # outrank an actual inversion, anchors notwithstanding. Family
+            # and given names get no such bit: their fixed points are real
+            # indeclinable readings (КІМ, АРАБАДЖИ).
+            1 if kind == "patronymic_name" and tier != 0 else 0,
             0 if anchor_cases & cases else 1,
             *morphology,
             candidate,

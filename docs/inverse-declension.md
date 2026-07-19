@@ -86,8 +86,20 @@ Applied in order after candidate verification:
    names with matching gender outrank invented ones (hyphenated names look up
    their final part). The same dictionary resolves gender when neither the
    patronymic nor an explicit `gender=` decides («Івана» → Іван → masculine).
-2. **Active inversion over identity** (the word may already be nominative;
-   that reading is kept as a candidate but ranked below a real inversion).
+2. **Oblique-shape evidence against the identity reading**: the word may
+   already be nominative, and that reading is always kept — but the observed
+   ending itself is weighed. A final -у/-ю (incl. -ою/-ею) is an oblique
+   ending and almost never a nominative («Гмирю» reads as a form of Гмиря,
+   not an indeclinable Гмирю); -и/-і/-ї is oblique too but also occurs in
+   real foreign nominatives, so the penalty is moderate (Сковороди →
+   Сковорода, while АРАБАДЖИ survives as itself); a feminine -ій is only
+   weakly suspect, because consonant-final feminine surnames are
+   legitimately indeclinable (Задорожній → Задорожня, but ПАТРАТІЙ stays).
+   A consonant-final or -а/-о/-й word carries no such evidence, so
+   plausible identities win over invented readings (КІМ stays КІМ, never
+   the fabricated ablative stem «КІЙ»). Patronymics are the exception:
+   real ones always decline, so an identity reading never outranks an
+   actual inversion there.
 3. **Joint case resolution**: all name fields of one input share a grammatical
    case; each field is anchored by the cases best supported by the *other*
    fields, so unambiguous patronymics pin the case for ambiguous fields
@@ -108,21 +120,26 @@ Applied in order after candidate verification:
    For feminine: hard -а over soft -я (productive vs closed), except -ня and
    doubled-consonant stems (Задорожня, Рілля) where soft is the norm. The
    same priors serve as a fallback for out-of-dictionary given names.
-5. **Standard over variant paradigm**: candidates that round-trip through the
-   engine's own rule choice outrank variant-paradigm readings of equal shape
-   plausibility («Тую» → Туя, with the archaic-adjectival reading Тая kept
-   as an alternative), but shape wins first (Завгородній, variant, beats the
-   impossible Завгороднійо, standard).
+5. **Standard over variant paradigm, identity between them**: candidates
+   that round-trip through the engine's own rule choice outrank
+   variant-paradigm readings of equal shape plausibility («Тую» → Туя, with
+   the archaic-adjectival reading Тая kept as an alternative), but shape
+   wins first (Завгородній, variant, beats the impossible Завгороднійо,
+   standard). The identity reading sits between the two at equal shape
+   plausibility: a variant paradigm is a recovery mechanism, never evidence
+   against a plausible nominative already in front of us.
 6. **Forward-rule priority** as the final morphological tiebreak (a candidate
    explained by a lexically-restricted alternation rule beats one explained
    by the generic paradigm — Батозі → Батіг over Батога).
 7. **Phonotactic filter**: enumeration artifacts containing impossible
-   sequences (ьи, vowel+ь, ьй outside -ьйо- (мільйон), consonant+й outside
-   -рйо- (курйоз), word-final -оок and -ьк, apostrophe before a consonant)
-   are discarded before ranking — «ГАЙДАЯ» can only yield ГАЙДАЙ, never
-   «ГАЙДАЬ»; «ШЕПІТЬКА» can never yield «ШЕПІТЬК». Final consonant+к in
-   general is *not* banned (Марк, Кларк) — implausible clusters there are
-   handled by the shape priors instead.
+   sequences (ьи, vowel+ь, ь+hard vowel (ьа/ьу/ье — real words spell these
+   ья/ью/ьє), ьй outside -ьйо- (мільйон), consonant+й outside -йо- clusters
+   (labial+йо as in Соловйов/Воробйов, рйо as in курйоз), word-final -оок
+   and -ьк, apostrophe before a consonant) are discarded before ranking —
+   «ГАЙДАЯ» can only yield ГАЙДАЙ, never «ГАЙДАЬ»; «ШЕПІТЬКА» can never
+   yield «ШЕПІТЬК»; «Задорожньою» can never yield «Задорожньа». Final
+   consonant+к in general is *not* banned (Марк, Кларк) — implausible
+   clusters there are handled by the shape priors instead.
 
 For military phrases: only leading adjectives and the first head noun invert;
 words after the head are genitive attributes and stay as written. Exceptions,
@@ -139,8 +156,8 @@ and a segment-final adjective agrees with the head (диспетчер поїз�
 | Patronymics (any case) | **100%** | 100% |
 | Given names (case unknown, joint) | 99.2% | **100%** |
 | Given names (case known, single field) | 99.2% | **100%** |
-| Family names (case unknown, joint) | 92.7% | **100%** |
-| Family names (case known, single field) | 92.8% | **100%** |
+| Family names (case unknown, joint) | 93.1% | **100%** |
+| Family names (case known, single field) | 93.2% | **100%** |
 | Military ranks (all 225 forms) | **100%** | 100% |
 | Military appointments (4,615 forms) | 96.7% | 99.3% |
 | Gender from oblique patronymic | 99.5% | — |

@@ -108,7 +108,14 @@ Applied in order after candidate verification:
    When no field carries an oblique reading but some field can *only* be
    nominative (Іванович), the shared case is pinned to nominative, so an
    already-nominative row stays untouched («КОЦЮБА Іван Іванович» keeps
-   КОЦЮБА rather than reading it as the genitive of КОЦЮБ). A field with no
+   КОЦЮБА rather than reading it as the genitive of КОЦЮБ). The pin yields
+   when the field itself is strongly oblique-shaped, which handles the
+   common mixed document style that declines only the surname:
+   «СІТКОВСЬКОГО Олександр Олександрович» → Сітковський (no real surname
+   ends in -ого). The -а/-я shapes are genuinely undecidable between the
+   two conventions and resolve toward stability — a caller whose documents
+   decline only the surname should re-ask such a family name as a
+   single-field query when it comes back unchanged. A field with no
    outside support — any single-field input — gets no anchor and is ranked
    on morphology alone, never on an arbitrary case-order prior.
 4. **Surname morphology priors** (shape frequency in real Ukrainian names,

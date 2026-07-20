@@ -269,7 +269,7 @@ surname pays it once per process.
 
 ## Fidelity
 
-The suite (2,409 tests) covers:
+The suite (2,410 tests) covers:
 
 - **Forward declension** against the complete upstream corpora: every
   anthroponym test case, every military rank and appointment in all 7 cases,

@@ -511,6 +511,36 @@ def test_nominative_row_masc_a_stem_family(family):
     assert result["given_name"] == "Іван"
 
 
+def test_mixed_style_declined_surname_only():
+    # A common document style declines only the surname while given name and
+    # patronymic stay nominative. When the surname is strongly oblique-shaped
+    # (-ого/-ому/-у: no real surname looks like that in nominative), the
+    # nominative pin from the other fields yields and the surname inverts.
+    for family, expected in [
+        ("СІТКОВСЬКОГО", "СІТКОВСЬКИЙ"),
+        ("СІТКОВСЬКОМУ", "СІТКОВСЬКИЙ"),
+        ("ГОДОВАНЧУКУ", "ГОДОВАНЧУК"),
+    ]:
+        result = to_nominative(
+            family_name=family,
+            given_name="Олександр",
+            patronymic_name="Олександрович",
+        )
+        assert result["family_name"] == expected, family
+    result = to_nominative(
+        family_name="ГУРЄЄВУ", given_name="Олена", patronymic_name="Іванівна"
+    )
+    assert result["family_name"] == "ГУРЄЄВА"
+    # The -а shapes stay genuinely ambiguous with a true nominative row
+    # ("КОЦЮБА Іван Іванович") and resolve toward stability; callers with a
+    # surname-only-declined convention should re-ask the family field alone.
+    result = to_nominative(
+        family_name="МАТВІЙЧУКА", given_name="Іван", patronymic_name="Іванович"
+    )
+    assert result["family_name"] == "МАТВІЙЧУКА"
+    assert "МАТВІЙЧУК" in result["alternatives"]["family_name"]
+
+
 def test_rare_compound_ook_name_recoverable():
     # Синьоок is a real compound given name, so the -оок shape is demoted by
     # the priors, never banned: recall survives and the dictionary makes it

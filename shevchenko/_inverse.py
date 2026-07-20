@@ -406,36 +406,41 @@ def _ending_rarity(candidate, gender, observed=""):
     return 0
 
 
+def _oblique_shape(observed_tail, gender):
+    """How strongly a word's own ending says "this is an oblique form, not
+    somebody's nominative". In ranking it is charged against the identity
+    reading (full) and variant-paradigm readings (flat 1.5) — never against
+    a standard active inversion, which is positive evidence the word really
+    is oblique. Endings scoring >= 4 also veto the nominative case pin in
+    joint resolution (see ``resolve_nominatives``).
+
+    - -ого (adjectival genitive/accusative: Сітковського) and -у/-ю (incl.
+      -ою/-ею/-єю, -ому): dative/accusative/ablative endings; as nominatives
+      these shapes are vanishingly rare (Неру-type borrowings). 7 outranks
+      every shape prior, so "Гмирю" becomes Гмиря (rarity 6) rather than
+      staying an "indeclinable" Гмирю.
+    - -и/-і/-ї: genitive/dative/locative endings, but also real foreign
+      nominatives (Арабаджи, Верді). 4: enough for Сковороди -> Сковорода
+      (masc -а, rarity 3), while АРАБАДЖИ (identity, 0+4) still beats the
+      invented variant reading Арабаджа (3+1.5).
+    - feminine -ій: usually the dative/locative of an -а/-я surname, but
+      consonant-final feminine surnames are legitimately indeclinable. 0.5
+      splits the real pair: Задорожній -> Задорожня (-ня prior 0.25 wins)
+      but ПАТРАТІЙ stays (its competitors Патратя/Патрата sit at >= 1).
+    """
+    if observed_tail.endswith(("у", "ю", "ого")):
+        return 7
+    if observed_tail.endswith(("и", "і", "ї")):
+        return 4
+    if gender == FEMININE and observed_tail.endswith("ій"):
+        return 0.5
+    return 0
+
+
 def _rank_key(kind, gender, observed, explained, anchor_cases, alternate_only):
     known = _known_given_names()
-
-    # How strongly the observed word's own ending says "this is an oblique
-    # form, not somebody's nominative". Charged against the identity reading
-    # (full) and against variant-paradigm readings (flat 1.5, see below) —
-    # never against a standard active inversion, which is positive evidence
-    # the word really is oblique.
-    #
-    # - -у/-ю (incl. -ою/-ею/-єю): the dative/accusative/ablative endings;
-    #   as a nominative this shape is vanishingly rare (Неру-type borrowings).
-    #   7 outranks every shape prior, so "Гмирю" becomes Гмиря (rarity 6)
-    #   rather than staying an "indeclinable" Гмирю.
-    # - -и/-і/-ї: genitive/dative/locative endings, but also real foreign
-    #   nominatives (Арабаджи, Верді). 4: enough for Сковороди -> Сковорода
-    #   (masc -а, rarity 3), while АРАБАДЖИ (identity, 0+4) still beats the
-    #   invented variant reading Арабаджа (3+1.5).
-    # - feminine -ій: usually the dative/locative of an -а/-я surname, but
-    #   consonant-final feminine surnames are legitimately indeclinable. 0.5
-    #   splits the real pair: Задорожній -> Задорожня (-ня prior 0.25 wins)
-    #   but ПАТРАТІЙ stays (its competitors Патратя/Патрата sit at >= 1).
     observed_tail = observed.rsplit("-", 1)[-1]
-    if observed_tail[-1] in "ую":
-        oblique_shape = 7
-    elif observed_tail[-1] in "иії":
-        oblique_shape = 4
-    elif gender == FEMININE and observed_tail.endswith("ій"):
-        oblique_shape = 0.5
-    else:
-        oblique_shape = 0
+    oblique_shape = _oblique_shape(observed_tail, gender)
 
     def key(candidate):
         cases = explained[candidate]
@@ -548,7 +553,14 @@ def resolve_nominatives(fields, gender, case=None):
         # oblique case), the shared case is nominative itself, so this
         # field's nominative reading must not lose to a spurious inversion:
         # "КОЦЮБА Іван Іванович" stays КОЦЮБА, though a lone "КОЦЮБА" still
-        # reads as the genitive of КОЦЮБ.
+        # reads as the genitive of КОЦЮБ. Exception: when this field itself
+        # is strongly oblique-shaped, the row is the common mixed document
+        # style that declines only the surname — "СІТКОВСЬКОГО Олександр
+        # Олександрович" means Сітковський (no real surname ends in -ого),
+        # so the pin yields and morphology decides.
+        observed_tail = fields[kind].lower().rsplit("-", 1)[-1]
+        if _oblique_shape(observed_tail, gender) >= 4:
+            return frozenset()
         for other in fields:
             if other != kind and all(
                 cases == {NOMINATIVE} for cases in candidate_maps[other].values()

@@ -28,7 +28,15 @@ both "Сірк" and "Сірко"), so ranking applies deterministic priors:
    breaks remaining ties. Patronymics always prefer an active inversion —
    real patronymics always decline;
 5. candidates containing orthographically impossible sequences (vowel+ь,
-   ь+hard vowel, consonant+й outside -йо-) are discarded outright.
+   ь+hard vowel, consonant+й outside -йо-) are discarded outright, and so
+   are candidates with no vowel at all (Льв, Днь) — no Ukrainian word is
+   vowel-less. A vowel-less stem that round-trips is instead evidence of a
+   fleeting vowel the forward engine does not model for that word: the
+   nominative keeps an е/о that the oblique stem drops (Лев -> Льва,
+   День -> Дня). Such stems are re-voweled (ь between consonants becomes е;
+   otherwise е/о is restored before the final consonant) and the derived
+   real-word nominatives are admitted like variant-paradigm readings
+   (see ``_fleeting_variants``).
 """
 
 import json
@@ -79,6 +87,49 @@ _PHONOTACTIC_BAN = re.compile(
     "|[бвмпфр]й(?!о)"
     "|ьк$"
 )
+
+_VOWELS = frozenset("аеєиіїоуюя")
+
+
+def _has_vowel(part):
+    return any(letter in _VOWELS for letter in part)
+
+
+def _fleeting_variants(base):
+    """Real-word nominatives recoverable from a vowel-less stem ``base``.
+
+    A vowel-less stem that round-trips through the forward engine ("льв" +
+    genitive -> "льва") is never a word itself; it is the oblique stem of a
+    nominative with a fleeting vowel. Undo the two alternations that produce
+    such stems:
+
+    - ь between consonants was е in the nominative: льв -> Лев (Лев/Льва);
+    - otherwise the nominative has a fleeting е/о before the final consonant,
+      kept soft when the stem ends in ь: днь -> День (День/Дня), пнь -> Пень,
+      сн -> Сон/Сен.
+
+    Derived candidates are phonotactically filtered; ranking treats them like
+    variant-paradigm readings (a recovery mechanism, below standard
+    round-trips).
+    """
+    variants = set()
+    replaced_soft_sign = False
+    for position in range(1, len(base) - 1):
+        if base[position] == "ь":
+            variants.add(base[:position] + "е" + base[position + 1 :])
+            replaced_soft_sign = True
+    if not replaced_soft_sign and len(base) >= 2:
+        if base.endswith("ь"):
+            variants.add(base[:-2] + "е" + base[-2:])
+        else:
+            variants.add(base[:-1] + "е" + base[-1])
+            variants.add(base[:-1] + "о" + base[-1])
+    return {
+        variant
+        for variant in variants
+        if _has_vowel(variant) and not _PHONOTACTIC_BAN.search(variant)
+    }
+
 
 _OBLIQUE_CASES = tuple(case for case in CASES if case != NOMINATIVE)
 
@@ -199,10 +250,11 @@ def field_candidates(name, gender, kind, case=None):
 
     Returns ``(explained, alternate_only)``: ``explained`` maps candidate ->
     set of cases explaining ``name``; ``alternate_only`` is the subset of
-    candidates that only round-trip under a variant paradigm (see
-    ``_explains_alternate``). All strings lowercase. The identity reading maps
-    to {"nominative"} plus any oblique case in which the word declines to
-    itself (indeclinable words).
+    candidates that do not round-trip through the engine's first-choice rule —
+    variant-paradigm readings (see ``_explains_alternate``) and fleeting-vowel
+    recoveries of vowel-less stems (see ``_fleeting_variants``). All strings
+    lowercase. The identity reading maps to {"nominative"} plus any oblique
+    case in which the word declines to itself (indeclinable words).
     """
     inflect = _NAME_INFLECTORS[kind]
     observed = name.lower()
@@ -224,6 +276,25 @@ def field_candidates(name, gender, kind, case=None):
             continue
         for combo in product(*options):
             candidate = "-".join(combo)
+            if any(not _has_vowel(part_candidate) for part_candidate in combo):
+                # A vowel-less stem is never a word; when it round-trips it
+                # betrays a fleeting vowel, so admit its re-voweled real-word
+                # nominatives instead (single-part names only, mirroring the
+                # variant-paradigm relaxation).
+                if (
+                    len(parts) == 1
+                    and candidate != observed
+                    and inflect(candidate, gender, current_case) == observed
+                ):
+                    for derived in _fleeting_variants(candidate):
+                        if derived == observed:
+                            continue
+                        explained.setdefault(derived, set()).add(current_case)
+                        if inflect(derived, gender, current_case) == observed:
+                            standard.add(derived)
+                        else:
+                            alternates.add(derived)
+                continue
             if inflect(candidate, gender, current_case) == observed:
                 explained.setdefault(candidate, set()).add(current_case)
                 standard.add(candidate)

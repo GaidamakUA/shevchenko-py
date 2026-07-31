@@ -152,7 +152,18 @@ Applied in order after candidate verification:
    in general is *not* banned (Марк, Кларк), and neither is word-final -оок:
    usually a fleeting-о artifact («пророок»), it is real in compound names
    (Синьоок), so the shape priors demote it instead — recall is never
-   sacrificed for shapes real names can have.
+   sacrificed for shapes real names can have. Candidates with no vowel at
+   all (Льв, Днь) are likewise discarded — no Ukrainian word is vowel-less —
+   but such a stem that *does* round-trip betrays a fleeting vowel the
+   forward engine does not model for that word (Лев → Льва, День → Дня):
+   the stem is re-voweled (ь between consonants ↔ е: льв → Лев; otherwise
+   е/о restored before the final consonant: днь → День) and the derived
+   real-word nominatives are admitted like variant-paradigm readings, so
+   «ЛЬВА Валентина Ігоровича» → ЛЕВ, never the impossible «ЛЬВ». The
+   counterweight is «Львові» → Львов: -ові observations penalize -ов/-ев
+   candidates including the fleeting reading Лев, because Львові is the
+   ordinary dative/locative of the real surname Львов; ЛЕВ stays among the
+   alternatives.
 
 For military phrases: only leading adjectives and the first head noun invert;
 words after the head are genitive attributes and stay as written. Exceptions,

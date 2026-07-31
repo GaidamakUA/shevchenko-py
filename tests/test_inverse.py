@@ -555,6 +555,52 @@ def test_rare_compound_ook_name_recoverable():
     ]
 
 
+# Regression: vowel-less stems (ЛЬВ, ДНЬ) round-trip mechanically but are
+# impossible as Ukrainian words; the real nominative carries a fleeting vowel
+# that the forward engine does not model for these words (Лев -> Льва,
+# День -> Дня), so it must be recovered by re-voweling the stem.
+@pytest.mark.parametrize(
+    "observed, expected",
+    [
+        ("ЛЬВА", "ЛЕВ"),
+        ("ЛЬВУ", "ЛЕВ"),
+        ("ЛЬВОМ", "ЛЕВ"),
+        ("ДНЯ", "ДЕНЬ"),
+        ("ПНЯ", "ПЕНЬ"),
+    ],
+)
+def test_fleeting_vowel_recovered_from_vowel_less_stem(observed, expected):
+    result = to_nominative(family_name=observed, gender="masculine")
+    assert result["family_name"] == expected
+
+
+def test_fleeting_vowel_joint_row():
+    # The reported document row: "ЛЬВА Валентина Ігоровича" (genitive) came
+    # back as the impossible "ЛЬВ".
+    result = to_nominative(
+        family_name="ЛЬВА", given_name="Валентина", patronymic_name="Ігоровича"
+    )
+    assert result["family_name"] == "ЛЕВ"
+    assert result["given_name"] == "Валентин"
+    assert result["patronymic_name"] == "Ігорович"
+    assert result["gender"] == "masculine"
+
+
+def test_no_vowel_less_candidates():
+    # No Ukrainian word lacks a vowel: neither the primary nor any alternative
+    # may be vowel-less (the identity reading excepted — it is the input).
+    vowels = set("аеєиіїоуюя")
+    for observed in ["ЛЬВА", "ЛЬВУ", "ДНЯ", "ПНЯ", "Орла", "Шевця"]:
+        result = to_nominative(family_name=observed, gender="masculine")
+        for value in [
+            result["family_name"],
+            *result.get("alternatives", {}).get("family_name", []),
+        ]:
+            if value.lower() == observed.lower():
+                continue
+            assert vowels & set(value.lower()), (observed, value)
+
+
 def test_oblique_shaped_identity_loses_to_standard_inversion():
     # The observed ending itself is evidence: -ю/-ою/-ею and -и/-і/-ї words
     # are read as oblique forms even when the engine treats the identity as

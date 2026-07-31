@@ -4,3 +4,6 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+
+# PyPI credentials (twine upload --config-file .pypirc)
+.pypirc

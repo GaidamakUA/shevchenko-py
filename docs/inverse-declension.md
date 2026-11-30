@@ -144,9 +144,14 @@ Applied in order after candidate verification:
    standard). The identity reading sits between the two at equal shape
    plausibility: a variant paradigm is a recovery mechanism, never evidence
    against a plausible nominative already in front of us.
-6. **Forward-rule priority** as the final morphological tiebreak (a candidate
-   explained by a lexically-restricted alternation rule beats one explained
-   by the generic paradigm — Батозі → Батіг over Батога).
+6. **Preferred-form reading**, then **forward-rule priority**, as the final
+   morphological tiebreaks. At equal shape and reading tier, a candidate whose
+   selected rule produces the observed ending as its preferred form wins over
+   one using a secondary ending (Сковороді → Сковорода over Сковорід). Both
+   remain standard readings. Like the other morphology priors, this compares
+   the final part of a hyphenated name. Forward-rule priority then decides
+   (a candidate explained by a lexically-restricted alternation rule beats
+   one explained by the generic paradigm — Батозі → Батіг over Батога).
 7. **Phonotactic filter**: enumeration artifacts containing impossible
    sequences (ьи, vowel+ь, ь+hard vowel (ьа/ьу/ье — real words spell these
    ья/ью/ьє), ьй outside -ьйо- (мільйон), consonant+й outside -йо- clusters

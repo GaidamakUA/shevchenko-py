@@ -580,8 +580,12 @@ def _rank_key(kind, gender, observed, explained, anchor_cases, alternate_only):
                 # All selected-rule endings are standard. At equal shape
                 # and tier, retain preferred-form readings before comparing
                 # rule priorities (Сковороді: Сковорода over Сковорід).
+                # Like the other morphology priors, compare the final part.
                 0 if any(
-                    _matches_forward(candidate, gender, kind, case, observed, True)
+                    _matches_forward(
+                        candidate.rsplit("-", 1)[-1], gender, kind,
+                        case, observed_tail, preferred_only=True,
+                    )
                     for case in cases
                 ) else 1,
                 -_rule_priority(candidate, gender, kind),
